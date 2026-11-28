@@ -1,8 +1,5 @@
 /* Football Agent — first-run clarity and readability refresh */
-/* مقصورة على الواجهة القديمة (:not(.wakil-ui)): القيم هنا صُممت للخلفية
-   الداكنة القديمة، ولو طُبقت على وكيل لكسرت تباينها (مثلًا --fa-muted
-   الفاتح #a3b0c3 على ورق وكيل الفاتح يعطي 2.06:1 بدل 4.5:1). */
-:root:not(.wakil-ui) {
+:root {
   --fa-muted: #a3b0c3;
   --fa-border: rgba(170, 190, 215, .16);
   --fa-border-strong: rgba(170, 190, 215, .28);
@@ -203,26 +200,6 @@ body {
   transition: transform 160ms ease, background 160ms ease;
 }
 .dashboard-journey-cta:hover { transform: translateY(-1px); background: #b9fb83; }
-
-/* بطاقة «دليلك السريع» في واجهة وكيل الفاتحة: تدرجها الأصلي داكن
-   وشرائحها داكنة شفافة، بينما نصها يأتي من var(--fa-*) الذي يصبح
-   داكنًا في الوضع الفاتح — فتُقلب لخلفية فاتحة من توكنز وكيل.
-   (في الوضع الداكن لوكيل التدرج الأصلي مناسب كما هو.) */
-.wakil-ui:not(.wakil-dark) .dashboard-journey-card {
-  border-color: var(--fa-border-strong);
-  background: linear-gradient(145deg, #ffffff, #e6f4ec);
-  box-shadow: 0 10px 24px rgba(26, 36, 32, .08);
-}
-.wakil-ui:not(.wakil-dark) .dashboard-journey-step {
-  border-color: var(--fa-border);
-  background: rgba(255, 255, 255, .75);
-}
-.wakil-ui:not(.wakil-dark) .dashboard-journey-next {
-  border-top-color: var(--fa-border);
-}
-.wakil-ui:not(.wakil-dark) .dashboard-journey-cta:hover {
-  background: var(--fa-accent-strong);
-}
 
 .dashboard-section-head h2 { font-size: 18px; }
 .dashboard-section-head p { font-size: 13px; }

@@ -91,7 +91,7 @@ test.describe("Desktop experience", () => {
     await expect(page.locator(".main-stage h1.page-title")).toHaveText("الكشافون");
   });
 
-  test("keeps all seven workspaces within every supported viewport width", async ({ page }) => {
+  test("keeps all six workspaces within every supported viewport width", async ({ page }) => {
     await page.goto("/");
     const viewports = [
       { width: 320, height: 800 },

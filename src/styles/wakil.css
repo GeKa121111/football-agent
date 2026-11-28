@@ -71,6 +71,22 @@
   font-family: "Tajawal", "Cairo", Tahoma, Arial, sans-serif;
 }
 
+/* ux-refresh.css (PR #78) يعيد تعريف --fa-muted وحدوده على :root،
+   فيكسر توكنز وكيل لأنه يُستورد بعده وبنفس التخصيص — فتقع --fa-muted
+   الفاتحة #a3b0c3 على ورق وكيل الفاتح بتباين 2.06:1 بدل 4.5:1.
+   هذه القواعد أعلى تخصيصًا (:root.wakil-ui) فتستعيد قيم وكيل في الوضعين
+   بغض النظر عن ترتيب الاستيراد. */
+:root.wakil-ui {
+  --fa-muted: #5c6b64;
+  --fa-border: #dde3de;
+  --fa-border-strong: #c9d4cc;
+}
+:root.wakil-ui.wakil-dark {
+  --fa-muted: #9aa8a0;
+  --fa-border: #2e3d34;
+  --fa-border-strong: #43564a;
+}
+
 .wakil-ui h1,
 .wakil-ui h2,
 .wakil-ui h3,
