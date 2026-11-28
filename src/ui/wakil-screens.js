@@ -9,6 +9,7 @@
 // لا صور لاعبين حقيقيين مرخّصين إطلاقًا؛ البورتريهات SVG الحتمية
 // من src/ui/player-portrait.js كما في المرحلة 1.
 import { node, actionButton } from "./dom.js";
+import { buildJourneyCard } from "./journey-card.js";
 import { createPlayerPortrait } from "./player-portrait.js";
 import { formatMoney, formatEuroMoney } from "./format.js";
 import { getTodaySummary, toggleWakilTheme, resolveWakilTheme } from "./wakil.js";
@@ -1099,7 +1100,9 @@ export function renderWakilToday(context) {
     dayCard.children[1].append(metric);
   });
   overview.append(agencyCard, dayCard);
-  page.append(intro, overview);
+  // بطاقة «دليلك السريع» (PR #78) — نفس البطاقة المشتركة مع الداشبورد
+  // القديم، وبنفس الترتيب (بعد بطاقتي الوكالة واليوم).
+  page.append(intro, overview, buildJourneyCard(context));
 
   // بطاقة «محتاج قرارك» — أهم بطاقة في اللعبة.
   const decisionsSection = node("section", "wakil-decisions");

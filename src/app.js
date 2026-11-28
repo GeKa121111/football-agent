@@ -244,7 +244,8 @@ function getCurrentWorldPlayers(save) {
 import { NAV_ITEMS } from "./ui/layout/navigation.js";
 import { createAppShell } from "./ui/layout/app-shell.js";
 import { node, actionButton } from "./ui/dom.js";
-import { formatMoney, formatEuroMoney } from "./ui/format.js";
+import { formatMoney, formatEuroMoney, formatHomeNumber } from "./ui/format.js";
+import { buildJourneyCard } from "./ui/journey-card.js";
 import { attachDialogBehavior } from "./ui/dialog.js";
 import { isWakilEnabled } from "./ui/wakil.js";
 import {
@@ -419,10 +420,6 @@ function formatSeasonLabel(value) {
     ? date.getUTCFullYear()
     : date.getUTCFullYear() - 1;
   return startYear + " / " + (startYear + 1);
-}
-
-function formatHomeNumber(value) {
-  return new Intl.NumberFormat("ar-EG").format(Number(value) || 0);
 }
 
 function homeTile(context, icon, title, subtitle, tone, destination) {
@@ -646,6 +643,9 @@ function renderDashboard(context) {
   );
   overview.append(agencyCard, dayCard);
 
+  // بطاقة «دليلك السريع» (PR #78) — مشتركة مع شاشة «اليوم» في وكيل.
+  const journey = buildJourneyCard(context);
+
   const quickSection = node("section", "dashboard-section");
   const quickHeading = node("div", "dashboard-section-head");
   quickHeading.append(
@@ -704,6 +704,7 @@ function renderDashboard(context) {
   page.append(
     intro,
     overview,
+    journey,
     quickSection,
     prospectSection,
     renderCareerOperations(context)
