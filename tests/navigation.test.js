@@ -8,7 +8,16 @@ test("primary navigation has seven unique routes", () => {
   assert.deepEqual(NAV_ITEMS.map((item) => item.id), [
     "dashboard", "players", "scouting", "football", "market", "agency", "calendar"
   ]);
-  assert.equal(NAV_ITEMS[0].label, "اليوم");
+  // عناوين v2 فعلية — ماذا تفعل، لا اسم القسم (DESIGN.md).
+  assert.deepEqual(NAV_ITEMS.map((item) => item.label), [
+    "النهاردة",
+    "دوّر على لاعب",
+    "ابعت كشاف",
+    "ماتشات عملائي",
+    "انقل عميلك",
+    "وكالتي وعملائي",
+    "مواعيدي وعقودي"
+  ]);
 });
 
 test("primary navigation labels and hints are non-empty", () => {

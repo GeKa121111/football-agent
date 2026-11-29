@@ -145,6 +145,21 @@
   color-scheme: dark;
 }
 
+/* خلفية الصفحة نفسها تتبع ثيم وكيل: base.css يضع تدرجًا داكنًا ثابتًا على
+   body، فيبقى التطبيق داكنًا حتى مع توكنز وكيل الفاتحة. الفاتح هو الافتراضي. */
+html.wakil-ui { background: #f7f8f5; }
+html.wakil-ui body {
+  background: #f7f8f5;
+  color: #1a2420;
+}
+html.wakil-ui.wakil-dark { background: #0f1713; }
+html.wakil-ui.wakil-dark body {
+  background:
+    radial-gradient(ellipse at 76% -15%, rgba(47, 191, 127, 0.12), transparent 39rem),
+    linear-gradient(155deg, #182420 0%, #0f1713 72%);
+  color: #edf2ee;
+}
+
 /* الأرقام والعملة لاتينية دائمًا، بأرقام جدولية (قرار هوية في UXUI.md §1.3). */
 .wakil-ui .rebuild-season-pill,
 .wakil-ui .rebuild-save-chip,

@@ -67,6 +67,12 @@
   border-color: rgba(169,243,107,.5);
   outline-color: var(--fa-accent);
 }
+/* وَكِيل v2 (فاتح): حقول البحث والفلاتر كانت خلفية داكنة ثابتة مع نص
+   حبر داكن — تتبع توكنز الثيم. */
+.wakil-ui .rebuild-main .rebuild-screen .search-input,
+.wakil-ui .rebuild-main .rebuild-screen .filter-select {
+  background: var(--fa-surface);
+}
 .rebuild-main .rebuild-screen .result-count {
   color: var(--fa-muted);
   font-size: 10px;
@@ -86,6 +92,17 @@
 .rebuild-main .rebuild-screen .player-card:hover {
   border-color: rgba(169,243,107,.31);
   box-shadow: 0 16px 34px rgba(0,0,0,.26);
+}
+/* وَكِيل v2 (فاتح): بطاقة اللاعب كانت خلفية داكنة ثابتة بينما نصوصها
+   صارت حبرًا داكنًا بعد إعادة صياغة --fa-* — فاختفى النص. تتبع توكنز الثيم. */
+.wakil-ui .rebuild-main .rebuild-screen .player-card,
+.wakil-ui .player-card {
+  background: var(--fa-surface);
+  box-shadow: 0 12px 30px rgba(26, 36, 32, .08);
+}
+.wakil-ui .rebuild-main .rebuild-screen .player-card:hover {
+  border-color: var(--fa-border-strong);
+  box-shadow: 0 16px 34px rgba(26, 36, 32, .12);
 }
 .rebuild-main .rebuild-screen .player-card-visual {
   height: 205px;

@@ -19,13 +19,11 @@ export function createAppShell({
 
   const header = node("header", "topbar rebuild-topbar");
   const brand = node("div", "brand-lockup rebuild-brand");
-  const mark = node("span", "brand-mark rebuild-brand-mark", "FA");
+  const mark = node("span", "brand-mark rebuild-brand-mark", "و");
   mark.setAttribute("aria-hidden", "true");
+  // هيدر v2 مبسّط: اسم واحد بلا سطر إنجليزي تحته.
   const brandCopy = node("span", "rebuild-brand-copy");
-  brandCopy.append(
-    node("strong", "brand-name", "FOOTBALL AGENT"),
-    node("small", "rebuild-brand-subtitle", "CAREER MANAGEMENT")
-  );
+  brandCopy.append(node("strong", "brand-name", "وَكِيل"));
   brand.append(mark, brandCopy);
 
   const headerMeta = node("div", "rebuild-header-meta");
@@ -65,9 +63,8 @@ export function createAppShell({
       node("strong", "nav-label", item.label),
       node("small", "rebuild-nav-hint", item.hint)
     );
-    const arrow = node("span", "rebuild-nav-arrow", "‹");
-    arrow.setAttribute("aria-hidden", "true");
-    button.append(icon, copy, arrow);
+    // بلا سهم زخرفي — الأيقونة والعنوان يكفيان.
+    button.append(icon, copy);
     nav.append(button);
   });
 

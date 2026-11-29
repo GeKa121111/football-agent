@@ -1,25 +1,18 @@
 import { test, expect } from "@playwright/test";
 
-test("shows the first-run tour, completes all steps, and remembers completion", async ({ page }) => {
+// مودال ترحيب v2 من شاشة واحدة: جملة الهدف + زر «ابدأ» (DESIGN.md).
+// يظهر مرة واحدة — نفس مفتاح football-agent.tutorial.done.
+test("shows the one-screen welcome once, then remembers it", async ({ page }) => {
   await page.goto("/");
 
-  const dialog = page.getByRole("dialog", { name: "شرح بداية اللعبة" });
+  const dialog = page.getByRole("dialog", { name: "مرحبًا بك في وَكِيل" });
   await expect(dialog).toBeVisible();
+  await expect(dialog.locator("h2")).toHaveText("أنت وكيل لاعبين");
+  await expect(dialog).toContainText("وقّع أول عميل");
 
-  const headings = [
-    "دورك إيه في اللعبة؟",
-    "اكتشف موهبة",
-    "وقّع عقد تمثيل",
-    "سوّق للاعب",
-    "حرّك الوقت واحفظ"
-  ];
-
-  for (const heading of headings) {
-    await expect(dialog.locator("h2")).toHaveText(heading);
-    await dialog.getByRole("button").first().click();
-  }
+  await dialog.getByRole("button", { name: "ابدأ" }).click();
 
   await expect(dialog).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("dialog", { name: "شرح بداية اللعبة" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "مرحبًا بك في وَكِيل" })).toHaveCount(0);
 });

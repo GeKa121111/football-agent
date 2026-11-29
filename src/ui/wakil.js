@@ -22,28 +22,28 @@ export function setWakilEnabled(enabled, storage) {
   return Boolean(enabled);
 }
 
-// الثيم — Dark Mode (المرحلة 3، UXUI §1.2):
-// localStorage "football-agent.theme": ‏"auto" (افتراضي — يتبع النظام) أو
-// "light" أو "dark". القيمة الفاسدة تُعامل كـ auto. التطبيق على
-// documentElement بكلاس "wakil-dark" بجانب "wakil-ui".
+// الثيم — Dark Mode (المرحلة 3، UXUI §1.2)، والافتراضي فاتح (واجهة وكيل v2):
+// localStorage "football-agent.theme": ‏"light" (افتراضي) أو "auto" (يتبع النظام)
+// أو "dark". القيمة الغائبة أو الفاسدة تُعامل كـ "light" — لا يفتح التطبيق داكنًا
+// من تلقاء نفسه. التطبيق على documentElement بكلاس "wakil-dark" بجانب "wakil-ui".
 export const WAKIL_THEME_KEY = "football-agent.theme";
 export const WAKIL_THEMES = Object.freeze(["auto", "light", "dark"]);
 
 export function getWakilTheme(storage) {
   try {
     const value = (storage ?? globalThis.localStorage)?.getItem(WAKIL_THEME_KEY);
-    return WAKIL_THEMES.includes(value) ? value : "auto";
+    return WAKIL_THEMES.includes(value) ? value : "light";
   } catch {
-    return "auto";
+    return "light";
   }
 }
 
 export function setWakilTheme(theme, storage) {
-  const value = WAKIL_THEMES.includes(theme) ? theme : "auto";
+  const value = WAKIL_THEMES.includes(theme) ? theme : "light";
   try {
     (storage ?? globalThis.localStorage)?.setItem(WAKIL_THEME_KEY, value);
   } catch {
-    // التخزين غير متاح — يبقى الوضع الافتراضي (auto).
+    // التخزين غير متاح — يبقى الوضع الافتراضي (light).
   }
   return value;
 }

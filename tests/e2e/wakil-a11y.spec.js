@@ -1,8 +1,9 @@
-// مواصفة Accessibility الخاصة بوكيل — المرحلة 3 (UXUI §4 و§5).
+// مواصفة Accessibility الخاصة بوكيل — v2 (إعادة بناء واجهة وكيل 2026-11-29).
 // تغطي: تباين Dark Mode من القيم المحسوبة في المتصفح، أهداف لمس 48px،
 // غياب فيض أفقي على كل التبويبات السبعة بموبايل 390px، ترتيب تركيز RTL،
 // تكبير 130% (بديل آلي عبر zoom — المراجعة البشرية على جهاز حقيقي
-// تبقى لمحمد)، وبتدرج رمادي (الحالة لا تعتمد على اللون وحده).
+// تبقى لمحمد)، وبتدرج رمادي (الحالة لا تعتمد على اللون وحده)، وبنية
+// «النهاردة» المجمدة v2 (5 أقسام فقط بهذا الترتيب، وبحد أقصى 3 قرارات).
 // ما لا تغطيه هذه المواصفة عمدًا: TalkBack/VoiceOver على أجهزة حقيقية —
 // يحتاج محمد نفسه، ومسجل كذلك في docs/WAKIL-PHASE-3.md.
 import { test, expect } from "./fixtures.js";
@@ -67,7 +68,7 @@ async function gotoTab(page, label) {
   await nav.getByRole("button", { name: label, exact: true }).click();
 }
 
-test.describe("WAKIL accessibility — Phase 3", () => {
+test.describe("WAKIL accessibility — v2", () => {
   test("dark mode keeps WAKIL text pairs at WCAG AA contrast in both themes", async ({ page }) => {
     await page.goto("/");
     await page.setViewportSize({ width: 390, height: 844 });
@@ -110,7 +111,7 @@ test.describe("WAKIL accessibility — Phase 3", () => {
   test("no horizontal overflow on any of the seven tabs at 390px", async ({ page }) => {
     await page.goto("/");
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const label of ["اليوم", "اللاعبون", "الكشافون", "المباريات", "الانتقالات", "الوكالة", "التقويم"]) {
+    for (const label of ["النهاردة", "دوّر على لاعب", "ابعت كشاف", "ماتشات عملائي", "انقل عميلك", "وكالتي وعملائي", "مواعيدي وعقودي"]) {
       await gotoTab(page, label);
       await hasNoHorizontalOverflow(page);
     }
@@ -157,12 +158,48 @@ test.describe("WAKIL accessibility — Phase 3", () => {
     await page.evaluate(() => { document.body.style.zoom = ""; });
   });
 
+  test("Today v2 keeps the frozen five-section structure, in order", async ({ page }) => {
+    await page.goto("/");
+    await page.setViewportSize({ width: 390, height: 844 });
+    // الأقسام المباشرة لـ «النهاردة» بالترتيب المجمد؛ بطاقة الإرشاد
+    // (.v2-onboarding) اختيارية هنا لأنها تظهر للاعب الجديد فقط، فتُستثنى
+    // من مقارنة الترتيب لكن يُتحقق من موضعها إن وُجدت (بعد «اعمل إيه
+    // دلوقتي» وقبل «محتاج قرارك»).
+    const sections = await page.locator(".wakil-today > *").evaluateAll((elements) =>
+      elements.map((element) => element.className));
+    // سطر الإحصاءات هو آخر قسم في «النهاردة» v2؛ أي أطفال بعده هم قسم
+    // عمليات المسيرة القديم الذي يلحقه app.js مؤقتًا (إزالته من اختصاص
+    // المنفذ C)، فالقياس حتى سطر الإحصاءات فقط.
+    const statsIndex = sections.findIndex((name) => String(name).includes("v2-today-stats"));
+    expect(statsIndex, "v2 stats line must exist: " + JSON.stringify(sections)).toBeGreaterThanOrEqual(4);
+    const today = sections.slice(0, statsIndex + 1);
+    const withoutOnboarding = today.filter((name) => !String(name).includes("v2-onboarding"));
+    expect(withoutOnboarding).toEqual([
+      "dashboard-intro wakil-today-intro",
+      "v2-next-step dashboard-journey-card",
+      "wakil-decisions",
+      "wakil-matches",
+      "v2-today-stats wakil-today-stats"
+    ]);
+    const onboardingIndex = today.findIndex((name) => String(name).includes("v2-onboarding"));
+    if (onboardingIndex >= 0) {
+      expect(onboardingIndex).toBeGreaterThan(today.findIndex((name) => String(name).includes("v2-next-step")));
+      expect(onboardingIndex).toBeLessThan(today.indexOf("wakil-decisions"));
+    }
+    // الأقسام المحذوفة في v2 لا تظهر إطلاقًا.
+    for (const selector of [".wakil-finance-summary", ".wakil-star-client", ".wakil-week-goal", ".dashboard-quick-action"]) {
+      await expect(page.locator(selector)).toHaveCount(0);
+    }
+    // «محتاج قرارك» بحد أقصى 3 قرارات.
+    expect(await page.locator(".wakil-decision-row").count()).toBeLessThanOrEqual(3);
+  });
+
   test("status is never conveyed by color alone, even in grayscale", async ({ page }) => {
     await page.goto("/");
     await page.setViewportSize({ width: 390, height: 844 });
     // شرائح الحالة (الثقة/الولاء/خطر المغادرة) تظهر في ملف اللاعب —
     // يُفتح بزر «ملف اللاعب» داخل البطاقة، لا بالنقر على البطاقة نفسها.
-    await gotoTab(page, "اللاعبون");
+    await gotoTab(page, "دوّر على لاعب");
     await page.locator('.player-card[data-player-id="demo-yassin-adel"]')
       .getByRole("button", { name: "ملف اللاعب" }).click();
     await expect(page.locator(".wakil-chip").first()).toBeVisible();

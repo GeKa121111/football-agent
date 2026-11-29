@@ -3,9 +3,15 @@ import assert from "node:assert/strict";
 import { WORLD_DATABASE } from "../src/data/world-database.js";
 import {
   createPortraitAssignment,
+  derivePortraitFeatures,
   getPortraitAssetId,
-  validatePortraitAssignments
+  hashIdentity,
+  portraitRegionForPlayer,
+  validatePortraitAssignments,
+  PORTRAIT_LIBRARY_VERSION,
+  PORTRAIT_RENDER_STYLE
 } from "../src/data/player-portrait-catalog.js";
+import { derivePortraitSeed, getPortraitProfile } from "../src/ui/player-portrait.js";
 
 function clubById(clubId) {
   return WORLD_DATABASE.clubs.find((club) => club.id === clubId);
@@ -134,4 +140,67 @@ test("portrait validation rejects invalid new-layer values but tolerates missing
   delete legacy.appearance.mouth;
   delete legacy.appearance.accessory;
   assert.equal(validatePortraitAssignments([legacy]).valid, true);
+});
+
+test("portrait library v2: new assignments carry version 2 and flat style", () => {
+  assert.equal(PORTRAIT_LIBRARY_VERSION, 2);
+  assert.equal(PORTRAIT_RENDER_STYLE, "flat");
+  const assignment = createPortraitAssignment(WORLD_DATABASE.players[0], clubById(WORLD_DATABASE.players[0].clubId));
+  assert.equal(assignment.portraitVersion, 2);
+  assert.equal(assignment.portraitStyle, "flat");
+  assert.equal(typeof assignment.appearance.hairSheen, "boolean");
+});
+
+test("portrait validation accepts legacy v1 records (version 1 / illustrated-pro)", () => {
+  const player = WORLD_DATABASE.players[0];
+  const current = createPortraitAssignment(player, clubById(player.clubId));
+  const legacy = { ...player, ...current, portraitVersion: 1, portraitStyle: "illustrated-pro" };
+  const validation = validatePortraitAssignments([legacy]);
+  assert.equal(validation.valid, true, validation.errors.join(" "));
+  const unknownStyle = { ...player, ...current, portraitStyle: "oil-painting" };
+  assert.equal(validatePortraitAssignments([unknownStyle]).valid, false);
+});
+
+test("portrait derivation is unified: UI profile matches catalog assignment for the same seed", () => {
+  const player = WORLD_DATABASE.players[5];
+  const assignment = createPortraitAssignment(player, clubById(player.clubId));
+  // لاعب بلا ملامح صريحة — الملف يُشتق من نفس المسار الموحّد.
+  const bare = { id: player.id, age: player.age, countryId: player.countryId, role: player.role };
+  const profile = getPortraitProfile(bare);
+  // ألوان البشرة/الشعر/القميص تأتي من حقول اللاعب المخزّنة (أو الافتراضي
+  // الثابت) كما في v1؛ الملامح المشتقة هي الموحّدة مع الكتالوج.
+  assert.equal(profile.eyeColor, assignment.appearance.eyeColor);
+  assert.equal(profile.faceShape, assignment.appearance.faceShape);
+  assert.equal(profile.hairStyle, assignment.appearance.haircut);
+  assert.equal(profile.facialHair, assignment.appearance.facialHair);
+  assert.equal(profile.eyeShape, assignment.appearance.eyeShape);
+  assert.equal(profile.nose, assignment.appearance.nose);
+  assert.equal(profile.mouth, assignment.appearance.mouth);
+  assert.equal(profile.eyebrows, assignment.appearance.eyebrows);
+  assert.equal(profile.accessory, assignment.appearance.accessory);
+  assert.equal(profile.collar, assignment.appearance.collar);
+  assert.equal(profile.kitPattern, assignment.appearance.kitPattern);
+  assert.equal(profile.hairSheen, assignment.appearance.hairSheen);
+  // derivePortraitFeatures نفسها حتمية ومستقلة عن ترتيب الكائن.
+  const first = derivePortraitFeatures(assignment.portraitSeed, { age: player.age, region: "mixed" });
+  const second = derivePortraitFeatures(assignment.portraitSeed, { age: player.age, region: "mixed" });
+  assert.deepEqual(first, second);
+});
+
+test("portrait seed hash is identical in catalog and UI (single FNV-1a source)", () => {
+  for (const id of ["player-1", "demo-yassin-adel", "اختبار-لاعب"]) {
+    assert.equal(derivePortraitSeed(id), hashIdentity(id));
+  }
+});
+
+test("portrait regions cover every world-database country with overlapping weights", () => {
+  for (const country of WORLD_DATABASE.countries) {
+    const region = portraitRegionForPlayer({ countryId: country.id, country: country.nameAr });
+    assert.notEqual(region, "mixed", country.id + " should map to a real region");
+  }
+  // مناطق جديدة خارج القاعدة — أوزان متداخلة، بلا ربط حتمي.
+  assert.equal(portraitRegionForPlayer({ countryId: "country-ng" }), "sub-saharan");
+  assert.equal(portraitRegionForPlayer({ countryId: "country-jp" }), "east-asia");
+  assert.equal(portraitRegionForPlayer({ countryId: "country-xx" }), "mixed");
+  assert.equal(portraitRegionForPlayer({ country: "نيجيريا" }), "sub-saharan");
 });

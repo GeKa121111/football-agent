@@ -19,9 +19,9 @@ body {
 .rebuild-shell .rebuild-topbar {
   min-height: 82px;
   padding: 15px 22px;
-  border-color: rgba(170,190,215,.18);
+  border-color: var(--fa-border);
   border-radius: 20px;
-  background: rgba(14,22,32,.94);
+  background: var(--fa-surface);
 }
 .rebuild-shell .brand-name { font-size: 14px; letter-spacing: .1em; }
 .rebuild-brand-subtitle { font-size: 11px; }
