@@ -218,7 +218,10 @@
 @media (max-width: 760px) {
   .rebuild-shell {
     width: min(100% - 24px, 620px);
-    padding: 10px 0 16px;
+    /* الشريط السفلي مثبّت (29 نوفمبر 2026): padding سفلي يمنع تغطية
+       المحتوى وراه — بدل إرجاعه لتدفق الصفحة الذي كان يجبر محمد
+       على سكرول طويل عشان يوصله. */
+    padding: 10px 0 calc(96px + env(safe-area-inset-bottom, 0px));
   }
   .rebuild-shell .rebuild-topbar {
     min-height: 62px;
@@ -235,14 +238,20 @@
   .rebuild-layout { display: block; padding-top: 16px; }
   .rebuild-sidebar { display: none; }
   .rebuild-main { padding: 0; }
-  /* واجهة v2: شريط تنقل الموبايل في تدفق الصفحة بعد المحتوى، لا مثبّتًا
-     فوقه — الشريط المثبّت كان يغطي نص البطاقات أثناء التمرير. */
+  /* شريط تنقل الموبايل مثبّت في أسفل الشاشة دائمًا (29 نوفمبر 2026) —
+     محمد كان لازم ينزل سكرول طويل عشان يوصله. الارتفاع: 48px أهداف
+     لمس + 8px padding ×2 + حدود ≈ 66px، والـ padding السفلي للـ shell
+     (96px + safe-area) يمنع تغطية المحتوى وراه. */
   .rebuild-shell .rebuild-mobile-nav {
-    position: static;
+    position: fixed;
+    z-index: 15;
+    right: 10px;
+    left: 10px;
+    bottom: max(9px, env(safe-area-inset-bottom, 0px));
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 2px;
-    margin-top: 16px;
+    margin-top: 0;
     padding: 8px 6px;
     border: 1px solid var(--fa-border);
     border-radius: 18px;

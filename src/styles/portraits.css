@@ -14,6 +14,22 @@
   height: 100%;
 }
 
+/* fit="meet" في بطاقات القوائم العريضة (29 نوفمبر 2026): الـ SVG يظهر
+   الوجه كاملًا بلا قصّ، والفراغ الجانبي يأخذ نفس تدرج خلفية المركز
+   (نفس tint/deep في POSITION_BACKGROUNDS) حتى يندمج مع البورتريه. */
+.player-card-visual .player-portrait[data-portrait-fit="meet"][data-background="goalkeeper"] {
+  background: linear-gradient(180deg, #fef3c7, #fde68a);
+}
+.player-card-visual .player-portrait[data-portrait-fit="meet"][data-background="defence"] {
+  background: linear-gradient(180deg, #dbeafe, #bfdbfe);
+}
+.player-card-visual .player-portrait[data-portrait-fit="meet"][data-background="midfield"] {
+  background: linear-gradient(180deg, #e6f4ec, #bbf7d0);
+}
+.player-card-visual .player-portrait[data-portrait-fit="meet"][data-background="attack"] {
+  background: linear-gradient(180deg, #fee2e2, #fecaca);
+}
+
 /* بطاقة «مهامك» الصغيرة في «النهاردة» — تحل محل قسم عمليات المسيرة
    القديم الكامل: 3 مهام كحد أقصى، وزر إنجاز لكل مهمة، ورابط سجل الأحداث.
    صفوف المهام وأزرارها معرّفة في base.css (.career-task-row وغيرها). */

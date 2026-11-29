@@ -33,6 +33,14 @@ import {
   startScoutingMission
 } from "./engines/scouting.js";
 import { createPlayerPortrait } from "./ui/player-portrait.js";
+import {
+  getClientPlayerIds,
+  getScoutPlayerIds,
+  classifyPlayer,
+  filterPlayersByRelation,
+  countPlayersByRelation,
+  PLAYER_RELATION_LABELS
+} from "./ui/client-lists.js";
 import { getInternationalTournamentOverview } from "./engines/international-tournament-simulation.js";
 import {
   getTalentProspect,
@@ -261,8 +269,8 @@ import {
 
 let modalSequence = 0;
 
-function playerArt(player, featured = false) {
-  return createPlayerPortrait(player, { featured });
+function playerArt(player, featured = false, fit = "slice") {
+  return createPlayerPortrait(player, { featured, fit });
 }
 
 function clubCrest(player) {
@@ -317,11 +325,13 @@ function clubCrest(player) {
   return crest;
 }
 
-function playerCard(player, onDetails) {
-  const card = node("article", "player-card");
+function playerCard(player, onDetails, options = {}) {
+  const card = node("article", "player-card" + (options.isClient ? " is-client" : ""));
   card.dataset.playerId = player.id;
   const visual = node("div", "player-card-visual");
-  visual.append(playerArt(player));
+  // البطاقات العريضة (364×180 على موبايل 390px): slice كان يقصّ قمة
+  // الرأس والشعر — meet يظهر الوجه كاملًا، والخلفية المطابقة تملأ الجانبين.
+  visual.append(playerArt(player, false, "meet"));
 
   const rating = node("div", "player-rating");
   rating.append(
@@ -331,6 +341,7 @@ function playerCard(player, onDetails) {
   const position = node("span", "player-position-tag", player.position);
   const countryBadge = node("span", "player-nationality-tag", player.country);
   visual.append(rating, position, countryBadge);
+  if (options.isClient) visual.append(node("span", "player-client-badge", "عميلك"));
 
   const info = node("div", "player-card-info");
   info.append(
@@ -655,12 +666,47 @@ function emptyResults(title, description, actionLabel, callback) {
 
 function renderPlayers(context) {
   const availablePlayers = context.players ?? WORLD_PLAYERS;
+  const clientIds = getClientPlayerIds(context.save ?? {});
+  const scoutIds = getScoutPlayerIds(context.save ?? {});
+  const relationCounts = countPlayersByRelation(availablePlayers, clientIds, scoutIds);
+  // الافتراضي «عملائي والكشاف»، لكن لو لسه مفيش عملاء ولا لاعبي كشاف
+  // (حفظ جديد) نعرض الكل — من غير ده قاعدة اللاعبين تبقى فاضية تمامًا
+  // في أول لعبة. تبويب «عملائي والكشاف» يفضل متاحًا ويعرض حالته الفاضية
+  // الموجّهة عند الضغط عليه.
+  const defaultRelation = () => (relationCounts.related > 0 ? "related" : "all");
+  let relation = defaultRelation();
   const page = node("div", "page-content rebuild-screen players-screen");
   page.append(
     node("p", "eyebrow rebuild-page-kicker", "إدارة المواهب"),
     node("h1", "page-title rebuild-page-title", "قاعدة اللاعبين"),
     node("p", "page-subtitle rebuild-page-subtitle", "ابحث وقارن، وافتح ملف اللاعب قبل قرار المتابعة أو التمثيل.")
   );
+
+  // تبويبات العلاقة («عملائي أولًا»): الافتراضي عملائي + لاعبو الكشاف
+  // بس، عشان محمد يشوف على طول مين المتعاقد معاهم ومين جاي من الكشاف.
+  const relationTabs = node("div", "player-relation-tabs");
+  relationTabs.setAttribute("role", "group");
+  relationTabs.setAttribute("aria-label", "تصفية اللاعبين حسب علاقتهم بالوكالة");
+  const relationButtons = {};
+  const applyRelation = (value) => {
+    relation = value;
+    Object.entries(relationButtons).forEach(([key, button]) => {
+      const active = key === value;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+    refresh();
+  };
+  ["related", "mine", "scout", "all"].forEach((value) => {
+    const button = actionButton(
+      PLAYER_RELATION_LABELS[value] + " (" + relationCounts[value] + ")",
+      "player-relation-tab" + (value === relation ? " is-active" : ""),
+      () => applyRelation(value)
+    );
+    button.setAttribute("aria-pressed", String(value === relation));
+    relationButtons[value] = button;
+    relationTabs.append(button);
+  });
 
   const toolbar = node("div", "player-library-toolbar");
   const search = node("input", "search-input");
@@ -730,7 +776,8 @@ function renderPlayers(context) {
     const selectedRole = role.value;
     const selectedCountry = country.value;
     const selectedLeague = league.value;
-    const filtered = availablePlayers.filter((player) => {
+    const relatedPlayers = filterPlayersByRelation(availablePlayers, relation, clientIds, scoutIds);
+    const filtered = relatedPlayers.filter((player) => {
       const matchesText = [player.name, player.club, player.position, player.country, player.league]
         .some((value) => String(value ?? "").toLocaleLowerCase("ar").includes(query));
       const matchesRole = selectedRole === "all" || player.role === selectedRole;
@@ -745,8 +792,25 @@ function renderPlayers(context) {
       if (sort.value === "value") return b.marketValueEur - a.marketValueEur || b.rating - a.rating;
       return b.potential - a.potential || b.rating - a.rating;
     });
-    count.textContent = formatHomeNumber(sorted.length) + " من " + formatHomeNumber(availablePlayers.length) + " لاعب";
+    count.textContent = formatHomeNumber(sorted.length) + " من " + formatHomeNumber(relatedPlayers.length) + " لاعب";
     if (sorted.length === 0) {
+      if (relatedPlayers.length === 0 && relation !== "all") {
+        const emptyCopy = {
+          related: ["لسه مفيش عملاء ولا لاعبي كشاف", "وقّع أول عميل من السوق أو ابعت كشاف يكتشف مواهب."],
+          mine: ["لسه مفيش عملاء", "لما توقّع عقد تمثيل مع لاعب هيظهر هنا."],
+          scout: ["لسه مفيش لاعبي كشاف", "ابعت بعثة كشف من شاشة «ابعت كشاف» وهتظهر نتائجها هنا."]
+        }[relation];
+        grid.replaceChildren(emptyResults(
+          emptyCopy[0],
+          emptyCopy[1],
+          relation === "scout" ? "روح للكشاف" : "عرض كل اللاعبين",
+          () => {
+            if (relation === "scout") context.navigate("scouting");
+            else applyRelation("all");
+          }
+        ));
+        return;
+      }
       grid.replaceChildren(emptyResults(
         "مفيش لاعبين مطابقين للبحث",
         "جرّب تغيير المركز أو الجنسية أو كلمات البحث.",
@@ -757,13 +821,16 @@ function renderPlayers(context) {
           country.value = "all";
           league.value = "all";
           sort.value = "potential";
-          refresh();
+          applyRelation(defaultRelation());
           search.focus();
         }
       ));
       return;
     }
-    grid.replaceChildren(...sorted.map((player) => playerCard(player, context.openPlayer)));
+    grid.replaceChildren(...sorted.map((player) => {
+      const { isClient } = classifyPlayer(player, clientIds, scoutIds);
+      return playerCard(player, context.openPlayer, { isClient });
+    }));
   };
 
   search.addEventListener("input", refresh);
@@ -772,7 +839,7 @@ function renderPlayers(context) {
   league.addEventListener("change", refresh);
   sort.addEventListener("change", refresh);
   refresh();
-  page.append(toolbar, grid);
+  page.append(relationTabs, toolbar, grid);
   return page;
 }
 
@@ -1547,15 +1614,49 @@ function renderScouting(context) {
     position.append(option);
   });
   const availablePlayers = context.players ?? WORLD_PLAYERS;
+  const clientIds = getClientPlayerIds(context.save ?? {});
+  const scoutIds = getScoutPlayerIds(context.save ?? {});
+  const relationCounts = countPlayersByRelation(availablePlayers, clientIds, scoutIds);
+  // نفس الافتراضي الذكي في قاعدة اللاعبين: «عملائي والكشاف» لو فيه
+  // نتائج، وإلا الكل — عشان حفظ جديد بلا عملاء ما يفتحش على شبكة فاضية.
+  const defaultRelation = () => (relationCounts.related > 0 ? "related" : "all");
+  let relation = defaultRelation();
   const count = node("span", "result-count", availablePlayers.length + " نتائج");
   count.setAttribute("aria-live", "polite");
   toolbar.append(search, position, count);
+
+  // تبويبات العلاقة («عملائي أولًا») — نفس الافتراضي في قاعدة اللاعبين:
+  // عملائي + لاعبو الكشاف بس، عشان محمد يشوف على طول مين المتعاقد معاهم.
+  const relationTabs = node("div", "player-relation-tabs");
+  relationTabs.setAttribute("role", "group");
+  relationTabs.setAttribute("aria-label", "تصفية المواهب حسب علاقتها بالوكالة");
+  const relationButtons = {};
+  const applyRelation = (value) => {
+    relation = value;
+    Object.entries(relationButtons).forEach(([key, button]) => {
+      const active = key === value;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+    refresh();
+  };
+  ["related", "mine", "scout", "all"].forEach((value) => {
+    const button = actionButton(
+      PLAYER_RELATION_LABELS[value] + " (" + relationCounts[value] + ")",
+      "player-relation-tab" + (value === relation ? " is-active" : ""),
+      () => applyRelation(value)
+    );
+    button.setAttribute("aria-pressed", String(value === relation));
+    relationButtons[value] = button;
+    relationTabs.append(button);
+  });
 
   const grid = node("div", "players-grid players-grid-large");
   const refresh = () => {
     const query = search.value.trim().toLocaleLowerCase("ar");
     const role = position.value;
-    const filtered = availablePlayers.filter((player) => {
+    const relatedPlayers = filterPlayersByRelation(availablePlayers, relation, clientIds, scoutIds);
+    const filtered = relatedPlayers.filter((player) => {
       const matchesText = [player.name, player.club, player.position, player.country].some((value) =>
         value.toLocaleLowerCase("ar").includes(query)
       );
@@ -1563,8 +1664,22 @@ function renderScouting(context) {
       return matchesText && matchesRole;
     });
 
-    count.textContent = filtered.length + " نتائج";
+    count.textContent = filtered.length + " من " + relatedPlayers.length + " نتائج";
     if (filtered.length === 0) {
+      if (relatedPlayers.length === 0 && relation !== "all") {
+        const emptyCopy = {
+          related: ["لسه مفيش عملاء ولا لاعبي كشاف", "وقّع أول عميل من السوق أو ابعت بعثة كشف — نتائجها هتظهر هنا."],
+          mine: ["لسه مفيش عملاء", "لما توقّع عقد تمثيل مع لاعب هيظهر هنا."],
+          scout: ["لسه مفيش لاعبي كشاف", "ابعت بعثة كشف من فوق وهتظهر نتائجها هنا بعد انتهاء مدتها."]
+        }[relation];
+        grid.replaceChildren(emptyResults(
+          emptyCopy[0],
+          emptyCopy[1],
+          "عرض كل اللاعبين",
+          () => applyRelation("all")
+        ));
+        return;
+      }
       grid.replaceChildren(emptyResults(
         "مفيش مواهب مطابقة",
         "وسّع البحث أو اختار كل المراكز علشان تشوف اقتراحات تانية.",
@@ -1572,7 +1687,7 @@ function renderScouting(context) {
         () => {
           search.value = "";
           position.value = "all";
-          refresh();
+          applyRelation(defaultRelation());
           search.focus();
         }
       ));
@@ -1580,7 +1695,8 @@ function renderScouting(context) {
     }
 
     grid.replaceChildren(...filtered.map((player) => {
-      const card = playerCard(player, context.openPlayer);
+      const { isClient } = classifyPlayer(player, clientIds, scoutIds);
+      const card = playerCard(player, context.openPlayer, { isClient });
       const alreadyWatched = context.watchlist.has(player.id);
       const follow = actionButton(
         alreadyWatched ? "✓  في قائمة المتابعة" : "＋  أضف للمتابعة",
@@ -1605,7 +1721,7 @@ function renderScouting(context) {
   refresh();
   page.append(summary, scoutBanner, teamPanel);
   if (recruitOptions.length > 0) page.append(recruitmentPanel);
-  page.append(operations, toolbar, grid);
+  page.append(operations, relationTabs, toolbar, grid);
   return page;
 }
 
@@ -1618,6 +1734,7 @@ function renderFreeAgentsPanel(context) {
     return panel;
   }
   const byId = new Map((context.players ?? []).map((player) => [player.id, player]));
+  const clientIds = getClientPlayerIds(context.save ?? {});
   const list = node("div", "free-agents-list");
   records
     .map((record) => ({ record, player: byId.get(record.playerId) }))
@@ -1625,9 +1742,12 @@ function renderFreeAgentsPanel(context) {
     .sort((a, b) => b.player.rating - a.player.rating)
     .slice(0, 40)
     .forEach(({ record, player }) => {
-      const row = node("div", "free-agent-row");
+      const row = node("div", "free-agent-row" + (clientIds.has(player.id) ? " is-client" : ""));
+      const nameCell = node("div", "free-agent-name");
+      nameCell.append(node("strong", "", player.name));
+      if (clientIds.has(player.id)) nameCell.append(node("span", "client-badge-inline", "عميلك"));
       row.append(
-        node("strong", "", player.name),
+        nameCell,
         node("span", "", player.position + " · " + player.age + " سنة · تقييم " + player.rating),
         node("span", "", "حر منذ " + formatHomeDate(record.sinceDate) + " · القيمة " + formatEuroMoney(player.marketValueEur))
       );
@@ -4385,6 +4505,7 @@ export function mountApp(root) {
         const representation = state.save.agency.representation;
         const isClient = state.save.agency.clients.includes(finding.playerId) ||
           representation.contracts.some((contract) => contract.playerId === finding.playerId && contract.status === "active");
+        if (isClient) heading.append(node("span", "client-badge-inline", "عميلك"));
         const openOffer = representation.offers.find((offer) =>
           offer.playerId === finding.playerId && ["pending", "countered"].includes(offer.status)
         );
@@ -4915,6 +5036,10 @@ export function mountApp(root) {
   function navigate(view) {
     state.view = view;
     render({ focusMain: true });
+    // بعد الـ render: التركيز على .main-stage يمرّر الصفحة لمكانه،
+    // فإعادة التمرير للأعلى تأتي بعده — من غير ده كل شاشة كانت تتفتح
+    // من موضع التركيز لا من أولها.
+    window.scrollTo(0, 0);
   }
 
   function openModal(title, children, closeLabel = "إغلاق") {
@@ -4960,6 +5085,9 @@ export function mountApp(root) {
       node("p", "", player.position + " · " + player.club),
       node("span", "player-profile-status", player.status)
     );
+    if (getClientPlayerIds(state.save).has(player.id)) {
+      identity.append(node("span", "client-badge-inline", "عميلك"));
+    }
 
     const profileClubLine = node("div", "player-profile-club-line");
     profileClubLine.append(

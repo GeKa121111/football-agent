@@ -389,6 +389,12 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 }
 @media (max-width: 760px) {
   .app-shell { width: min(100% - 22px, 620px); padding-top: 10px; padding-bottom: 92px; }
+  /* زرّا النسخ الاحتياطي والصوت في نهاية body (خارج الـ shell) —
+     padding سفلي لـ body يمنع الشريط السفلي المثبّت من تغطيتهما
+     عند آخر الصفحة. */
+  body { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+  /* التنبيه فوق الشريط السفلي المثبّت، لا تحته. */
+  .toast-message { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
   .topbar { min-height: 60px; padding: 9px 11px; border-radius: 15px; }
   .brand-mark { width: 36px; height: 36px; border-radius: 11px; }
   .brand-name { font-size: 10px; }
