@@ -64,6 +64,42 @@ function isUnreviewedReport(report) {
   return report?.reviewed !== true && !report?.readAt && !report?.viewedAt;
 }
 
+// تقدّم بعثة كشف: النسبة والأيام المنقضية/المتبقية، من حقول البعثة
+// نفسها (startDate/dueDate/durationDays) — بلا حقل جديد في الحفظ.
+export function getMissionProgress(mission, currentDate) {
+  const duration = Number.isInteger(mission?.durationDays) && mission.durationDays > 0
+    ? mission.durationDays
+    : null;
+  const daysLeft = mission?.dueDate ? daysBetween(currentDate, mission.dueDate) : null;
+  if (duration === null || daysLeft === null) return null;
+  const elapsed = clamp(duration - daysLeft, 0, duration);
+  return {
+    percent: Math.round((elapsed / duration) * 100),
+    daysLeft: Math.max(0, daysLeft),
+    daysTotal: duration,
+    daysElapsed: elapsed
+  };
+}
+
+// شريط تقدّم بعثة — يعيد استخدام كلاسي شاشة الكشاف نفسها
+// (scout-progress-track/bar)، مع نص يقرأ الحالة لا باللون وحده.
+export function buildScoutProgressBar(progress) {
+  const wrap = node("div", "v2-next-step-progress");
+  const track = node("div", "scout-progress-track");
+  track.setAttribute("role", "progressbar");
+  track.setAttribute("aria-valuemin", "0");
+  track.setAttribute("aria-valuemax", "100");
+  track.setAttribute("aria-valuenow", String(progress.percent));
+  track.setAttribute("aria-label", "تقدّم بعثة الكشف");
+  const fill = node("span", "scout-progress-bar");
+  fill.style.width = progress.percent + "%";
+  track.append(fill);
+  wrap.append(track, node("small", "v2-next-step-progress-label",
+    "تقدّم البعثة " + formatHomeNumber(progress.percent) + "% · متبقي " +
+    formatHomeNumber(progress.daysLeft) + " يوم من " + formatHomeNumber(progress.daysTotal)));
+  return wrap;
+}
+
 // جدول الأولويات الثماني (DESIGN.md) — الأول المطابق يفوز.
 // تعيد {title, detail, action, destination}، ومع الأولوية 5 أيضًا
 // ‏actionKind: "advanceWeek" لأن زرها يقدّم أسبوعًا لا ينتقل لشاشة.
@@ -154,7 +190,8 @@ export function getNextStep(save = {}, players = []) {
         : daysLeft <= 0 ? "التقرير بيخلص النهاردة — قدّم أسبوع" : "بتخلص بعد " + formatHomeNumber(daysLeft) + " يوم",
       action: "قدّم أسبوع",
       destination: "dashboard",
-      actionKind: "advanceWeek"
+      actionKind: "advanceWeek",
+      progress: getMissionProgress(mission, currentDate)
     };
   }
 
@@ -217,6 +254,9 @@ export function buildJourneyCard(context) {
     node("h2", "v2-next-step-title", step.title),
     node("p", "v2-next-step-detail", step.detail)
   );
+  // مؤشر تقدّم بعثة الكشف — يظهر في «النهاردة» حين تكون البعثة
+  // هي الخطوة التالية، بدل نص «بتخلص بعد N يوم» وحده.
+  if (step.progress) copy.append(buildScoutProgressBar(step.progress));
   const onClick = step.actionKind === "advanceWeek" && typeof context.advanceWeek === "function"
     ? () => context.advanceWeek()
     : () => context.navigate(step.destination);
@@ -240,20 +280,28 @@ export function buildOnboardingCard(context) {
 
   const card = node("section", "v2-onboarding");
   card.append(node("h2", "v2-onboarding-title", "ابدأ من هنا — 3 خطوات لأول عميل"));
+  card.append(node("p", "v2-onboarding-step-detail",
+    "أنت وكيل لا مدرب — لا تختار التشكيلة؛ دورك التفاوض والتمثيل."));
   const list = node("ol", "v2-onboarding-steps");
 
-  const step = (done, number, title, description, buttons) => {
+  const step = (done, number, title, description, buttons, extra = null) => {
     const item = node("li", "v2-onboarding-step" + (done ? " is-done" : ""));
     const mark = node("span", "v2-onboarding-mark", done ? "✓" : String(number));
     mark.setAttribute("aria-hidden", "true");
     const copy = node("div", "v2-onboarding-copy");
     copy.append(node("strong", "v2-onboarding-step-title", title), node("p", "v2-onboarding-step-detail", description));
+    if (extra) copy.append(extra);
     const actions = node("div", "v2-onboarding-actions");
     buttons.forEach(([label, onClick]) => actions.append(actionButton(label, "v2-onboarding-cta", onClick)));
     item.append(mark, copy, actions);
     return item;
   };
 
+  // تقدّم البعثة الجارية تحت الخطوة 1 — فاللاعب الجديد ينتظر التقرير
+  // من هذه البطاقة بالذات.
+  const firstProgress = missions.length > 0
+    ? getMissionProgress(missions[0], save.world?.currentDate)
+    : null;
   list.append(step(
     hasMissionOrReport,
     1,
@@ -262,7 +310,8 @@ export function buildOnboardingCard(context) {
     [["ابعت أول كشاف", () => {
       if (typeof context.startFirstMission === "function") context.startFirstMission();
       else context.navigate("scouting");
-    }]]
+    }]],
+    firstProgress ? buildScoutProgressBar(firstProgress) : null
   ));
   list.append(step(
     hasReport,

@@ -272,6 +272,13 @@ test("runs a multi-system career, saves and reloads it, then resumes without los
       ...save.meta,
       version: save.meta.version,
       updatedAt: "2026-07-29T12:00:00.000Z"
+    },
+    agency: {
+      ...save.agency,
+      // توحيد السمعة (دفعة الفجوات 2026-11-29): القراءة تنسخ السمعة
+      // الحية reputationScore إلى agency.reputation، فالنسخة المقروءة
+      // تحمل 51 هنا لا 50 اليتيمة في الذاكرة.
+      reputation: save.agency.representation.reputationScore
     }
   }));
   assert.deepEqual(loaded.save, expectedPersisted);

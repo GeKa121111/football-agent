@@ -240,6 +240,9 @@
 .v2-next-step-eyebrow { color: var(--fa-accent); font-size: 10px; font-weight: 900; letter-spacing: .12em; }
 .v2-next-step-title { margin: 0; color: var(--fa-text); font-size: 17px; font-weight: 900; line-height: 1.4; }
 .v2-next-step-detail { margin: 0; color: var(--fa-text-soft); font-size: 12px; line-height: 1.8; }
+.v2-next-step-progress { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.v2-next-step-progress .scout-progress-track { height: 6px; }
+.v2-next-step-progress-label { color: var(--fa-text-soft); font-size: 11px; line-height: 1.6; }
 .v2-next-step-cta {
   flex: 0 0 auto;
   min-height: 48px;

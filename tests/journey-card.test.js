@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { createInitialSave } from "../src/core/storage.js";
 import {
   getNextStep,
+  getMissionProgress,
+  buildScoutProgressBar,
   buildJourneyCard,
   buildOnboardingCard
 } from "../src/ui/journey-card.js";
@@ -18,6 +20,7 @@ class FakeEl {
     this.children = [];
     this.attributes = {};
     this.dataset = {};
+    this.style = {};
     this.listeners = {};
   }
   append(...children) { this.children.push(...children); }
@@ -270,4 +273,67 @@ test("buildOnboardingCard hides once the player has a client", () => {
   const save = freshSave();
   save.agency.clients.push("p1");
   assert.equal(buildOnboardingCard({ save, navigate: () => {} }), null);
+});
+
+// دفعة الفجوات 2026-11-29: مؤشر تقدّم الكشاف + توضيح دور الوكيل.
+test("getMissionProgress reports 0% at start and partial progress mid-mission", () => {
+  const mission = { startDate: "2026-07-01", dueDate: "2026-07-08", durationDays: 7 };
+  assert.deepEqual(getMissionProgress(mission, "2026-07-01"), { percent: 0, daysLeft: 7, daysTotal: 7, daysElapsed: 0 });
+  assert.deepEqual(getMissionProgress(mission, "2026-07-04"), { percent: 43, daysLeft: 4, daysTotal: 7, daysElapsed: 3 });
+  assert.deepEqual(getMissionProgress(mission, "2026-07-08"), { percent: 100, daysLeft: 0, daysTotal: 7, daysElapsed: 7 });
+});
+
+test("getMissionProgress returns null without duration or due date", () => {
+  assert.equal(getMissionProgress({ startDate: "2026-07-01" }, "2026-07-01"), null);
+  assert.equal(getMissionProgress({ dueDate: "2026-07-08" }, "2026-07-01"), null);
+  assert.equal(getMissionProgress(null, "2026-07-01"), null);
+});
+
+test("priority 5 carries scouting progress for the Today card", () => {
+  const save = freshSave();
+  save.world.scouting.activeMissions.push({
+    id: "scout-mission-1", name: "بعثة محلية",
+    startDate: "2026-07-01", dueDate: "2026-07-08", durationDays: 7
+  });
+  const step = getNextStep(save, []);
+  assert.equal(step.actionKind, "advanceWeek");
+  assert.deepEqual(step.progress, { percent: 0, daysLeft: 7, daysTotal: 7, daysElapsed: 0 });
+});
+
+test("buildJourneyCard renders the scouting progress bar with text, not color alone", () => {
+  const save = freshSave();
+  save.world.scouting.activeMissions.push({
+    id: "scout-mission-1", name: "بعثة محلية",
+    startDate: "2026-07-01", dueDate: "2026-07-08", durationDays: 7
+  });
+  const card = buildJourneyCard({ save, players: [] });
+  const bar = byClass(card, "scout-progress-track");
+  assert.ok(bar, "progress track renders in the Today card");
+  assert.equal(bar.attributes.role, "progressbar");
+  assert.equal(bar.attributes["aria-valuenow"], "0");
+  assert.equal(bar.attributes["aria-valuemax"], "100");
+  assert.match(textOf(card), /متبقي ٧ يوم من ٧/);
+});
+
+test("buildScoutProgressBar fills the track to the reported percent", () => {
+  const bar = buildScoutProgressBar({ percent: 43, daysLeft: 4, daysTotal: 7, daysElapsed: 3 });
+  const fill = byClass(bar, "scout-progress-bar");
+  assert.equal(fill.style.width, "43%");
+  assert.match(textOf(bar), /٤٣%/);
+});
+
+test("buildOnboardingCard states the agent role: no picking the lineup", () => {
+  const card = buildOnboardingCard({ save: freshSave(), navigate: () => {} });
+  assert.match(textOf(card), /أنت وكيل لا مدرب — لا تختار التشكيلة/);
+});
+
+test("buildOnboardingCard shows mission progress under step one while a mission runs", () => {
+  const save = freshSave();
+  save.world.scouting.activeMissions.push({
+    id: "scout-mission-1", name: "بعثة محلية",
+    startDate: "2026-07-01", dueDate: "2026-07-08", durationDays: 7
+  });
+  const card = buildOnboardingCard({ save, navigate: () => {} });
+  assert.ok(byClass(card, "scout-progress-track"), "progress track renders under step one");
+  assert.match(textOf(card), /متبقي ٧ يوم من ٧/);
 });

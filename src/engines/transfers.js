@@ -22,6 +22,10 @@ const HISTORY_TYPES = new Set([
 ]);
 const VALID_REGISTRATION_COMPETITIONS = new Set(["league", "continental", "domestic-cup"]);
 const VALID_RECALL_NOTICE_DAYS = new Set([7, 14, 30]);
+// أدوار وقت اللعب المتفق عليها في التفاوض — نفس قائمة NEGOTIATION_ROLES
+// في واجهة وكيل (مكررة هنا عمدًا لتجنب استيراد واجهة من المحرك).
+export const PLAYING_ROLES = Object.freeze(["أساسي", "تناوب", "احتياطي"]);
+const MAX_SELL_ON_PCT = 25;
 const MAX_RETAINED_FINANCE_SEASONS = 1000;
 
 function isRecord(value) { return value !== null && typeof value === "object" && !Array.isArray(value); }
@@ -124,7 +128,9 @@ function validTerms(type, terms) {
   if (!isRecord(terms) || !validMoney(terms.weeklyWageEur) || !validMoney(terms.signingBonusEur) ||
       !validBonusClause(terms.appearanceBonus, "appearances") ||
       !validBonusClause(terms.goalBonus, "goals") ||
-      (terms.registrationCompetition !== undefined && !VALID_REGISTRATION_COMPETITIONS.has(terms.registrationCompetition))) return false;
+      (terms.registrationCompetition !== undefined && !VALID_REGISTRATION_COMPETITIONS.has(terms.registrationCompetition)) ||
+      (terms.sellOnPct !== undefined && (!Number.isInteger(terms.sellOnPct) || terms.sellOnPct < 0 || terms.sellOnPct > MAX_SELL_ON_PCT)) ||
+      (terms.playingRole !== undefined && !PLAYING_ROLES.includes(terms.playingRole))) return false;
   if (type === "permanent") {
     return validMoney(terms.feeEur) && TRANSFER_CONTRACT_YEARS.includes(terms.contractYears);
   }
@@ -150,7 +156,13 @@ function normalizeTerms(type, terms) {
     signingBonusEur: terms.signingBonusEur,
     appearanceBonus: terms.appearanceBonus ?? null,
     goalBonus: terms.goalBonus ?? null,
-    registrationCompetition: terms.registrationCompetition ?? "league"
+    registrationCompetition: terms.registrationCompetition ?? "league",
+    // بندا التفاوض المتفق عليهما — كانا يُجمعان في الواجهة ثم يُسقطان
+    // هنا بصمت (دفعة الفجوات 2026-11-29)؛ يُحفظان الآن مع العقد.
+    sellOnPct: Number.isInteger(terms.sellOnPct)
+      ? Math.min(MAX_SELL_ON_PCT, Math.max(0, terms.sellOnPct))
+      : 0,
+    playingRole: PLAYING_ROLES.includes(terms.playingRole) ? terms.playingRole : "تناوب"
   };
   return type === "permanent"
     ? { ...base, feeEur: terms.feeEur, contractYears: terms.contractYears }
@@ -386,6 +398,8 @@ export function completeTransfer(save, offerId, currentDate = save?.world?.curre
     appearanceBonus: terms.appearanceBonus ?? null,
     goalBonus: terms.goalBonus ?? null,
     registrationCompetition: terms.registrationCompetition ?? "league",
+    sellOnPct: terms.sellOnPct ?? 0,
+    playingRole: terms.playingRole ?? "تناوب",
     paidPerformanceBonuses: []
   };
   let next = {
