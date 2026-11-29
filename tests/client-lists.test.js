@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import {
   getClientPlayerIds,
   getScoutPlayerIds,
+  getFreshScoutPlayerIds,
+  isDateWithinWindow,
   classifyPlayer,
   filterPlayersByRelation,
   countPlayersByRelation
@@ -92,6 +94,7 @@ test("counts feed the relation tabs", () => {
     related: 3,
     mine: 2,
     scout: 2,
+    new: 0,
     all: 4
   });
 });
@@ -116,5 +119,50 @@ test("market filter supports the relation filter without changing its default", 
     filterMarketPlayers(PLAYERS, { relation: "related", position: "وسط", clientIds: clients, scoutIds: scouts })
       .map((player) => player.id),
     ["p-scout"]
+  );
+});
+
+test("isDateWithinWindow: داخل 7 أيام فقط، والتاريخ المستقبلي مرفوض", () => {
+  assert.equal(isDateWithinWindow("2026-07-01", "2026-07-08"), true);
+  assert.equal(isDateWithinWindow("2026-06-30", "2026-07-08"), false);
+  assert.equal(isDateWithinWindow("2026-07-09", "2026-07-08"), false);
+  assert.equal(isDateWithinWindow("ليس تاريخًا", "2026-07-08"), false);
+  assert.equal(isDateWithinWindow("2026-07-08", "2026-07-08", 0), true);
+});
+
+test("getFreshScoutPlayerIds: تقرير حديث + ملاحظة حديثة فقط، القديم يُستبعد", () => {
+  const save = saveWith({
+    reports: [
+      { completedDate: "2026-07-06", findings: [{ playerId: "p-scout" }, { playerId: "p-both" }] },
+      { completedDate: "2026-06-01", findings: [{ playerId: "p-none" }] }
+    ],
+    observations: [{ observedAt: "2026-07-08", playerId: "p-client" }]
+  });
+  save.world.currentDate = "2026-07-08";
+  const fresh = getFreshScoutPlayerIds(save);
+  assert.deepEqual([...fresh].sort(), ["p-both", "p-client", "p-scout"]);
+});
+
+test("relation 'new' filters and counts fresh players only", () => {
+  const clients = new Set(["p-client"]);
+  const scouts = new Set(["p-scout", "p-both"]);
+  const fresh = new Set(["p-scout", "p-none"]);
+  assert.deepEqual(
+    filterPlayersByRelation(PLAYERS, "new", clients, scouts, fresh).map((player) => player.id),
+    ["p-scout", "p-none"]
+  );
+  const counts = countPlayersByRelation(PLAYERS, clients, scouts, fresh);
+  assert.equal(counts.new, 2);
+  assert.equal(counts.related, 3);
+  assert.equal(counts.all, 4);
+  // بلا freshIds: «جديد» صفر ولا يكسر الفلاتر القديمة.
+  assert.equal(countPlayersByRelation(PLAYERS, clients, scouts).new, 0);
+});
+
+test("filterMarketPlayers supports relation 'new' via freshIds", () => {
+  const fresh = new Set(["p-scout", "p-none"]);
+  assert.deepEqual(
+    filterMarketPlayers(PLAYERS, { relation: "new", freshIds: fresh }).map((player) => player.id),
+    ["p-scout", "p-none"]
   );
 });

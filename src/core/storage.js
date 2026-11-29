@@ -29,6 +29,12 @@ export function createInitialSave(now = new Date().toISOString()) {
       week: 1,
       season: 1
     },
+    // واجهة الاستخدام: صفحات زارها اللاعب (للمساعدة السياقية عند أول
+    // زيارة — النمط #6 في research/UI-STUDY-2026-11-29.md). حقل اختياري:
+    // حفظ v9 قديم بلا الحقل يُعامل كأنه لم يزر أي صفحة بعد.
+    ui: {
+      visitedViews: []
+    },
     agency: {
       id: "agency-player",
       name: "وكالتك الجديدة",
@@ -453,6 +459,9 @@ export function migrateSave(value) {
       ...value.meta,
       version: SAVE_VERSION
     },
+    ui: isRecord(value.ui) && Array.isArray(value.ui.visitedViews)
+      ? { visitedViews: value.ui.visitedViews.filter((view) => typeof view === "string") }
+      : { visitedViews: [] },
     agency: {
       ...value.agency,
       representation: isRecord(value.agency?.representation)

@@ -1,0 +1,247 @@
+/* أنماط دراسة الواجهات — research/UI-STUDY-2026-11-29.md (12 نمطًا).
+   كل حالة تُنقل بنص + رمز معًا، لا باللون وحده (اختبار wakil-a11y). */
+
+/* النمط #6 — بطاقة تلميح سياقية عند أول زيارة لصفحة */
+.context-hint {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin: 12px 0;
+  border: 1px solid var(--wakil-border, #d8d2c4);
+  border-inline-start: 4px solid var(--wakil-accent, #7a5c1e);
+  border-radius: 12px;
+  background: var(--wakil-surface, #fffdf7);
+}
+.context-hint-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.context-hint-copy strong { font-size: 0.95rem; }
+.context-hint-copy p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: var(--wakil-muted, #5c5648);
+}
+.context-hint-dismiss { flex-shrink: 0; }
+
+/* النمط #3 — شريط بيانات القرار على بطاقة اللاعب (للعملاء فقط) */
+.player-decision-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--wakil-surface-muted, #f6f1e6);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.player-decision-strip p { margin: 0; }
+.player-decision-risk { font-weight: 700; }
+.player-decision-risk.tone-high { color: #9c2b1e; }
+.player-decision-risk.tone-medium { color: #8a6d00; }
+.player-decision-risk.tone-low { color: #2e6b34; }
+.player-decision-contract.is-urgent { font-weight: 700; color: #9c2b1e; }
+.player-decision-commission { color: var(--wakil-muted, #5c5648); }
+
+/* النمط #9 — «لمحة» مضمّنة في البطاقة بدل Modal فوق Modal */
+.player-peek {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--wakil-border, #d8d2c4);
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+.player-peek[hidden] { display: none; }
+.player-peek p { margin: 0; }
+.player-peek-title { font-size: 0.9rem; }
+.player-peek-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* النمط #3 في بطاقة السوق */
+.wakil-market-decision {
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--wakil-muted, #5c5648);
+}
+
+/* النمط #12 — بطاقات مراجعة الموسم لكل عميل (Development Day) */
+.wakil-review-clients {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+.wakil-review-client {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--wakil-border, #e3ddcf);
+  border-radius: 14px;
+  background: var(--wakil-surface, #fff);
+}
+.wakil-review-client-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.wakil-best-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #8a6d1b;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+/* النمط #11 — تبويبات العلاقة في السوق تلتفّ بدل التمرير الأفقي،
+   عشان «وصل حديثًا» و«الكل» يبانوا من غير سحب جانبي. */
+.wakil-relation-chips {
+  flex-wrap: wrap;
+  overflow-x: visible;
+}
+
+/* النمط #1 — زر «قدّم أسبوع» ثابت: مخفي افتراضيًا؛ على الموبايل
+   (≤760px) عائم فوق الشريط السفلي المثبّت (≈66px + 9px سفلي). */
+.advance-week-fab { display: none; }
+@media (max-width: 760px) {
+  .advance-week-fab {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    position: fixed;
+    z-index: 16;
+    bottom: calc(max(9px, env(safe-area-inset-bottom, 0px)) + 76px);
+    inset-inline-end: 12px;
+    padding: 10px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--fa-accent, #a9f36b);
+    background: var(--fa-accent, #a9f36b);
+    color: var(--fa-accent-ink, #16210a);
+    font-size: 0.9rem;
+    font-weight: 800;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+}
+.player-new-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  margin-inline-start: 6px;
+  border-radius: 999px;
+  background: #2e6b34;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1.5;
+  vertical-align: middle;
+}
+.scout-report-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* النمط #5 — نسبة نجاح حية واحدة في المفاوضات */
+.wakil-success-block {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--wakil-surface-muted, #f6f1e6);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+.wakil-success-block p { margin: 6px 0 0; }
+.wakil-success-block.tone-high strong { color: #2e6b34; }
+.wakil-success-block.tone-low strong,
+.wakil-success-block.tone-very-low strong { color: #9c2b1e; }
+.wakil-success-block.tone-medium strong { color: #8a6d00; }
+
+/* النمط #4 — عقود بتخلص قريب في «النهاردة» */
+.wakil-contracts-soon { margin: 12px 0; }
+.wakil-contracts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.wakil-contract-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--wakil-surface-muted, #f6f1e6);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.wakil-contract-row.is-urgent strong { color: #9c2b1e; }
+.wakil-contract-row small { color: var(--wakil-muted, #5c5648); }
+
+/* النمط #7 — الملخص الأسبوعي */
+.wakil-digest-line {
+  margin: 6px 0;
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+
+/* النمط #8 — بطاقة هوية الوكيل */
+.agent-identity-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  margin: 12px 0;
+  border-radius: 14px;
+  border: 1px solid var(--wakil-border, #d8d2c4);
+  background: var(--wakil-surface, #fffdf7);
+}
+.agent-identity-monogram {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--wakil-accent, #7a5c1e);
+  color: #fff;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+.agent-identity-copy { min-width: 0; flex: 1 1 200px; }
+.agent-identity-copy h2 { margin: 0; font-size: 1.1rem; }
+.agent-identity-copy p { margin: 2px 0 0; font-size: 0.88rem; color: var(--wakil-muted, #5c5648); }
+.agent-identity-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 100%;
+  font-size: 0.88rem;
+}
+.agent-identity-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 1 1 100%;
+}
+.agent-identity-skill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--wakil-surface-muted, #f6f1e6);
+  font-size: 0.85rem;
+  font-weight: 700;
+}

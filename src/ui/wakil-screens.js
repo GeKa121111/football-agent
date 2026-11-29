@@ -14,16 +14,20 @@ import { createPlayerPortrait } from "./player-portrait.js";
 import {
   getClientPlayerIds,
   getScoutPlayerIds,
+  getFreshScoutPlayerIds,
   classifyPlayer,
   countPlayersByRelation,
+  PLAYER_RELATIONS,
   PLAYER_RELATION_LABELS
 } from "./client-lists.js";
 import { formatMoney, formatEuroMoney } from "./format.js";
 import { getTodaySummary, toggleWakilTheme, resolveWakilTheme } from "./wakil.js";
 import {
   getPlayerRepresentationProfile,
+  getAgencyReputationScore,
   getRepresentationContractCommission,
   getRepresentationContractExpiry,
+  getRepresentationContractType,
   getRepresentationRelationshipLabel
 } from "../engines/representation.js";
 import { getAgencyFinancialSummary } from "../engines/agency-financial-ledger.js";
@@ -47,6 +51,9 @@ import { WORLD_DATABASE } from "../data/world-database.js";
 // استيراد ديناميكي مع تجاهل الفشل: Node (node --test) بلا محمّل CSS،
 // فيرفض الوعد ويُتجاهل؛ أما Vite فيحقن الأنماط في المتصفح عند تحميل الوحدة.
 import("../styles/wakil-v2.css").catch(() => {});
+// أنماط دراسة الواجهات (12 نمطًا — UI-STUDY-2026-11-29.md) — نفس
+// الاستيراد الديناميكي: Vite يحقنها، وNode يتجاهل الرفض.
+import("../styles/ui-patterns.css").catch(() => {});
 
 export const TRANSFER_ROOM_KEY = "football-agent.transfer-room";
 export const WAKIL_NEGOTIATION_MAX_ROUNDS = 4;
@@ -140,6 +147,33 @@ export function getPlayerTrust(player = {}, contract = null, currentDate = null)
     trust, trustLabel, loyalty, loyaltyLabel,
     ambition, departureRisk, daysToExpiry, relationshipLabel,
     needsAction: departureRisk === "عالي"
+  };
+}
+
+// عقد التمثيل النشط للاعب (أو null) — يُستخدم في بطاقة القائمة
+// ولوحة المسيرة و«سنة في مراجعة» حتى لا يتكرر البحث في كل مكان.
+export function getActiveRepresentationContract(save = {}, playerId) {
+  const contracts = save.agency?.representation?.contracts ?? [];
+  if (!Array.isArray(contracts) || typeof playerId !== "string") return null;
+  return contracts.find((contract) => contract.playerId === playerId && contract.status === "active") ?? null;
+}
+
+// بيانات القرار لبطاقة اللاعب (النمط #3 — Top Eleven P1): الثقة
+// والولاء وخطر المغادرة وأيام العقد المتبقية والعمولة — مشتقة كلها
+// من بيانات موجودة، بلا حقل حفظ جديد. تعيد null لغير العملاء.
+export function getPlayerCardDecision(save = {}, player = {}) {
+  const contract = getActiveRepresentationContract(save, player.id);
+  const isClient = (save.agency?.clients ?? []).includes(player.id) || Boolean(contract);
+  if (!isClient) return null;
+  const currentDate = save.world?.currentDate ?? null;
+  const trust = getPlayerTrust(player, contract, currentDate);
+  const type = contract ? getRepresentationContractType(contract, currentDate) : null;
+  return {
+    ...trust,
+    contractId: contract?.id ?? null,
+    hasContract: Boolean(contract),
+    commissionRate: contract ? getRepresentationContractCommission(contract, currentDate) : 0,
+    contractTypeLabel: type === "exclusive" ? "حصري" : type === "non-exclusive" ? "غير حصري" : null
   };
 }
 
@@ -315,10 +349,12 @@ export function filterMarketPlayers(players = [], filters = {}) {
   const toSet = (value) => (value instanceof Set ? value : new Set(Array.isArray(value) ? value : []));
   const clientIds = toSet(filters.clientIds);
   const scoutIds = toSet(filters.scoutIds);
+  const freshIds = toSet(filters.freshIds);
   return players.filter((player) => {
     if (!player || typeof player.id !== "string") return false;
     if (relation === "mine" && !clientIds.has(player.id)) return false;
     if (relation === "scout" && !scoutIds.has(player.id)) return false;
+    if (relation === "new" && !freshIds.has(player.id)) return false;
     if (relation === "related" && !clientIds.has(player.id) && !scoutIds.has(player.id)) return false;
     if (position !== "all" && player.position !== position && player.role !== position) return false;
     const age = asInt(player.age, 25);
@@ -365,6 +401,7 @@ export function createNegotiation(offer = {}, player = {}) {
     playerId: offer.playerId,
     playerName: player.name ?? offer.playerName ?? "لاعب",
     clubName: offer.toClubName ?? "",
+    marketValueEur: asInt(player.marketValueEur, 0),
     type: offer.type ?? "permanent",
     round: asInt(offer.round, 1),
     maxRounds: WAKIL_NEGOTIATION_MAX_ROUNDS,
@@ -427,6 +464,53 @@ export function getCollapseRisk(neg = {}) {
   };
 }
 
+// نسبة نجاح حية واحدة (النمط #5 — Pitch Agent 27 + FA Empire):
+// مشتقة من حدود القبول الحتمية نفسها في evaluateTransferOffer
+// (رسوم >= 0.9 × القيمة السوقية، أو رسوم إعارة >= 1.5% منها؛
+// والراتب ضمن موقف النادي)، بلا منطق محرك جديد وبلا عشوائية —
+// الرقم يعلّم اللاعب قواعد اللعبة بنفسه مع كل تعديل.
+export function getNegotiationSuccess(neg = {}, marketValueEur = 0) {
+  const marketValue = asNumber(marketValueEur, 0);
+  const isLoan = neg.type === "loan";
+  const minFee = marketValue > 0 ? Math.round(marketValue * (isLoan ? 0.015 : 0.9)) : 0;
+  const fee = asNumber(neg.feeEur, 0);
+  const feeGate = minFee <= 0 ? 1 : Math.min(1, fee / minFee);
+  const clubWage = asNumber(neg.clubWageEur, 0);
+  const wage = asNumber(neg.weeklyWageEur, 0);
+  const wageGate = clubWage <= 0 ? 1 : wage <= clubWage ? 1 : clubWage / Math.max(1, wage);
+  let score = Math.round(100 * (0.6 * feeGate + 0.4 * wageGate));
+  const reasons = [];
+  if (minFee > 0 && fee < minFee) {
+    reasons.push("القيمة أقل من الحد الأدنى للنادي (" + formatEuroMoney(minFee) + ") بـ " +
+      Math.round((1 - fee / minFee) * 100) + "%");
+  }
+  if (clubWage > 0 && wage > clubWage) {
+    reasons.push("الراتب أعلى من موقف النادي بـ " +
+      Math.round(((wage - clubWage) / clubWage) * 100) + "%");
+  }
+  if (neg.role === "أساسي") {
+    score -= 10;
+    reasons.push("طلب دور أساسي بيصعّب القبول");
+  }
+  const round = asInt(neg.round, 1);
+  if (round > 1) {
+    score -= (round - 1) * 5;
+    reasons.push("الجولة " + round + " من " + WAKIL_NEGOTIATION_MAX_ROUNDS);
+  }
+  if (neg.useIntermediary) {
+    score += 10;
+    reasons.push("الوسيط بيزوّد فرصة القبول");
+  }
+  score = clampNum(score, 0, 100);
+  return {
+    score,
+    minFee,
+    level: score >= 75 ? "high" : score >= 50 ? "medium" : score >= 25 ? "low" : "very-low",
+    levelLabel: score >= 75 ? "مرجح جدًا" : score >= 50 ? "ممكن" : score >= 25 ? "صعب" : "شبه مستحيل",
+    reasons
+  };
+}
+
 // يركّب شروط الرد من عناصر التفاوض الثلاثة (+ القيمة) بصيغة المحرك.
 export function buildCounterTerms(neg = {}) {
   const isLoan = neg.type === "loan";
@@ -472,6 +556,100 @@ export function applyNegotiationCounter(neg = {}, counter = {}) {
     }]
   };
   return next;
+}
+
+// ---------------------------------------------------------------------------
+// 6-ب) الملخص الأسبوعي (النمط #7 — Football Agent weekly digest):
+// بعد كل «قدّم أسبوع»: بطاقة ملخص واحدة بدل رسائل متفرقة.
+// ---------------------------------------------------------------------------
+
+// يبني بيانات الملخص من فرق الحفظين + ما أرجعه المحرك — بلا تغيير
+// في المحرك نفسه. نتائج المباريات: الجديدة فقط (بمعرّفها) وفيها نادٍ
+// يضم عميلًا؛ الرسائل: الجديدة فقط (بمعرّفها).
+export function buildWeeklyDigest(previousSave = {}, nextSave = {}, simulationResult = {}, players = []) {
+  const previousDate = previousSave.world?.currentDate ?? null;
+  const currentDate = nextSave.world?.currentDate ?? null;
+  const balanceDelta = asNumber(nextSave.agency?.balance, 0) - asNumber(previousSave.agency?.balance, 0);
+  const prevInboxIds = new Set((previousSave.world?.inbox ?? []).map((message) => message.id));
+  const newMessages = (nextSave.world?.inbox ?? []).filter((message) => !prevInboxIds.has(message.id));
+  const prevResultIds = new Set((previousSave.world?.football?.results ?? []).map((result) => result.id));
+  const clientIds = new Set(Array.isArray(nextSave.agency?.clients) ? nextSave.agency.clients : []);
+  const byId = new Map((Array.isArray(players) ? players : []).map((player) => [player.id, player]));
+  const clientClubIds = new Set(
+    [...clientIds].map((id) => byId.get(id)?.clubId).filter(Boolean)
+  );
+  const clubById = new Map(WORLD_DATABASE.clubs.map((club) => [club.id, club]));
+  const clubName = (clubId) => clubById.get(clubId)?.nameAr ?? "نادٍ";
+  const clientResults = (nextSave.world?.football?.results ?? [])
+    .filter((result) => !prevResultIds.has(result.id))
+    .filter((result) => {
+      const homeId = result.home?.clubId ?? result.homeClubId;
+      const awayId = result.away?.clubId ?? result.awayClubId;
+      return clientClubIds.has(homeId) || clientClubIds.has(awayId);
+    })
+    .slice(0, 3)
+    .map((result) => ({
+      home: clubName(result.home?.clubId ?? result.homeClubId),
+      away: clubName(result.away?.clubId ?? result.awayClubId),
+      homeGoals: result.home?.goals ?? result.homeGoals ?? 0,
+      awayGoals: result.away?.goals ?? result.awayGoals ?? 0,
+      competitionName: result.competitionName ?? "",
+      date: result.date ?? null
+    }));
+  const reports = Array.isArray(simulationResult.completedReports) ? simulationResult.completedReports : [];
+  const expiredOffers = Array.isArray(simulationResult.expiredOffers) ? simulationResult.expiredOffers : [];
+  const expiredContracts = Array.isArray(simulationResult.expiredContracts) ? simulationResult.expiredContracts : [];
+  const commissionEur = asNumber(simulationResult.playerIncomeCommissionEur, 0);
+  const isQuiet = newMessages.length === 0 && clientResults.length === 0 && reports.length === 0 &&
+    expiredOffers.length === 0 && expiredContracts.length === 0 && commissionEur === 0;
+  return {
+    previousDate, currentDate, balanceDelta, commissionEur,
+    reports, expiredOffers, expiredContracts,
+    newMessages: newMessages.slice(0, 3),
+    newMessagesCount: newMessages.length,
+    clientResults,
+    isQuiet
+  };
+}
+
+// محتوى مودال الملخص الأسبوعي — مصفوفة عقد DOM تُمرَّر لـ openModal.
+export function renderWeeklyDigestContent(digest = {}) {
+  const nodes = [];
+  const range = digest.previousDate && digest.currentDate
+    ? "من " + formatHomeDate(digest.previousDate) + " إلى " + formatHomeDate(digest.currentDate)
+    : "";
+  if (range) nodes.push(node("p", "wakil-note", range));
+  const delta = digest.balanceDelta ?? 0;
+  nodes.push(node("p", "wakil-digest-line",
+    "الرصيد: " + (delta >= 0 ? "+" : "−") + formatMoney(Math.abs(delta)) +
+    (digest.commissionEur > 0 ? " · منها عمولات رواتب " + formatEuroMoney(digest.commissionEur) : "")));
+  if (digest.clientResults?.length > 0) {
+    nodes.push(node("strong", "", "نتائج عملائك هذا الأسبوع"));
+    digest.clientResults.forEach((result) => {
+      nodes.push(node("p", "wakil-digest-line",
+        result.home + " " + result.homeGoals + " - " + result.awayGoals + " " + result.away +
+        (result.competitionName ? " · " + result.competitionName : "")));
+    });
+  }
+  if (digest.reports?.length > 0) {
+    nodes.push(node("p", "wakil-digest-line",
+      "تقارير كشافة مكتملة: " + digest.reports.length +
+      " — " + digest.reports.slice(0, 2).map((report) => report.missionName ?? "تقرير").join("، ")));
+  }
+  if (digest.expiredOffers?.length > 0 || digest.expiredContracts?.length > 0) {
+    nodes.push(node("p", "wakil-digest-line",
+      "أُرشف: " + digest.expiredOffers.length + " عروض و" + digest.expiredContracts.length + " عقود انتهت صلاحيتها."));
+  }
+  if (digest.newMessagesCount > 0) {
+    nodes.push(node("p", "wakil-digest-line",
+      "رسائل جديدة: " + digest.newMessagesCount +
+      (digest.newMessages?.length > 0
+        ? " — " + digest.newMessages.map((message) => message.title).join("، ") : "")));
+  }
+  if (digest.isQuiet) {
+    nodes.push(node("p", "wakil-note", "أسبوع هادي — مفيش نتائج عملاء ولا تقارير كشافة جديدة ولا رسائل."));
+  }
+  return nodes;
 }
 
 // ---------------------------------------------------------------------------
@@ -960,11 +1138,20 @@ export function getSeasonReview(save = {}, players = []) {
   } catch {
     finance = null;
   }
+  // مراجعة لكل عميل (النمط #12 — Development Day): نفس صف لوحة
+  // المسيرة + ألقاب الموسم الماضي + شارة أفضل عميل.
+  const clientsReview = getCareerBoard(save, players).map((row) => ({
+    ...row,
+    honorsCount: (players.find((player) => player.id === row.playerId)?.honors ?? [])
+      .filter((honor) => asInt(honor.season, 0) === lastSeason).length,
+    isBest: row.playerId === (bestClient?.id ?? null)
+  }));
   return {
     season: lastSeason,
     hasLastSeason: lastSeason >= 1,
     archives,
     clientsCount: clients.length,
+    clients: clientsReview,
     goalsDone,
     goalsTotal,
     bestClientId: bestClient?.id ?? null,
@@ -1025,6 +1212,32 @@ function emptyState(title, description, actionLabel, onAction) {
 // تحافظ على خطافات الاختبارات (.dashboard-intro و.dashboard-heading
 // و.agent-name و.wakil-decisions و.wakil-matches).
 // ---------------------------------------------------------------------------
+
+// أقرب ماتشات عملاء (النمط #4 — SM25/FM Home): مباريات مجدولة
+// يشارك فيها نادٍ يضم عميلًا من عملاء الوكالة — من
+// getUpcomingFootballFixtures مع تصفية على أندية العملاء.
+export function getClientFixtures(save = {}, players = [], limit = 3) {
+  const currentDate = save.world?.currentDate ?? null;
+  const clientIds = new Set(Array.isArray(save.agency?.clients) ? save.agency.clients : []);
+  const byId = new Map((Array.isArray(players) ? players : []).map((player) => [player.id, player]));
+  const clientClubIds = new Set(
+    [...clientIds].map((id) => byId.get(id)?.clubId).filter(Boolean)
+  );
+  if (clientClubIds.size === 0 || !currentDate) return [];
+  const clubById = new Map(WORLD_DATABASE.clubs.map((club) => [club.id, club]));
+  return getUpcomingFootballFixtures(save.world?.football, currentDate, 10)
+    .filter((fixture) => clientClubIds.has(fixture.homeClubId) || clientClubIds.has(fixture.awayClubId))
+    .slice(0, limit)
+    .map((fixture) => ({
+      ...fixture,
+      homeClubName: clubById.get(fixture.homeClubId)?.nameAr ?? "نادٍ",
+      awayClubName: clubById.get(fixture.awayClubId)?.nameAr ?? "نادٍ",
+      daysUntil: daysBetween(currentDate, fixture.date),
+      clientClubName: clientClubIds.has(fixture.homeClubId)
+        ? clubById.get(fixture.homeClubId)?.nameAr ?? null
+        : clubById.get(fixture.awayClubId)?.nameAr ?? null
+    }));
+}
 
 export function renderWakilToday(context) {
   const save = context.save ?? {};
@@ -1139,12 +1352,44 @@ export function renderWakilToday(context) {
   }
   page.append(decisionsSection);
 
+  // عقود بتخلص قريب (النمط #4): أول 3 من بيانات التقويم نفسها
+  // (getCalendarData) — بلا منطق انتهاء جديد.
+  const expiringSoon = getCalendarData(save, context.players ?? [])
+    .contractsExpiring.filter((contract) => contract.days !== null && contract.days <= 180)
+    .slice(0, 3);
+  if (expiringSoon.length > 0) {
+    const contractsSection = node("section", "wakil-contracts-soon");
+    contractsSection.append(sectionHeading("عقود بتخلص قريب", "جدّد قبل ما العميل يفكر يمشي"));
+    const contractsList = node("div", "wakil-contracts-list");
+    expiringSoon.forEach((contract) => {
+      const row = node("article", "wakil-contract-row" + (contract.urgency === "high" ? " is-urgent" : ""));
+      row.append(
+        node("strong", "", contract.playerName),
+        node("span", "", contract.days <= 0 ? "انتهى — جدّده فورًا" : "ينتهي خلال " + contract.days + " يوم"),
+        node("small", "", contract.urgency === "high" ? "⚠ عاجل" : contract.urgency === "medium" ? "تابع" : "في الأمان")
+      );
+      contractsList.append(row);
+    });
+    contractsSection.append(contractsList,
+      actionButton("شوف كل العقود", "button-outline", () => context.navigate("calendar")));
+    page.append(contractsSection);
+  }
+
   // ماتشات عملاء النهاردة (مصغّر Pre-Match Hub).
   const matchesSection = node("section", "wakil-matches");
   matchesSection.append(sectionHeading("ماتشات عملاء النهاردة", "عميلك هيلعب إمتى، وضد مين"));
-  const soon = (context.upcomingEvents ?? []).filter((event) => asInt(event.daysUntil, 99) <= 2).slice(0, 3);
+  // ماتشات أندية عملائك أولًا؛ وإن مفيش، أحداث التقويم كما كانت.
+  const clientFixtures = getClientFixtures(save, context.players ?? [], 3);
+  const soon = clientFixtures.length > 0
+    ? clientFixtures.map((fixture) => ({
+      title: fixture.homeClubName + " × " + fixture.awayClubName,
+      description: "ماتش " + (fixture.clientClubName ?? "عميلك") + " · " + (fixture.competitionName ?? ""),
+      date: fixture.date,
+      daysUntil: fixture.daysUntil
+    }))
+    : (context.upcomingEvents ?? []).filter((event) => asInt(event.daysUntil, 99) <= 2).slice(0, 3);
   if (soon.length === 0) {
-    matchesSection.append(node("p", "wakil-note", "مفيش ماتشات النهاردة — الماتش الجاي هيظهر هنا قبلها بيومين."));
+    matchesSection.append(node("p", "wakil-note", "مفيش ماتشات عملاء قريبة — الماتش الجاي لعميلك هيظهر هنا قبلها بيومين."));
   } else {
     const list = node("div", "wakil-match-list");
     soon.forEach((event) => {
@@ -1415,6 +1660,8 @@ export function renderWakilMarket(context) {
     node("h1", "page-title rebuild-page-title", "انقل عميلك"),
     node("p", "page-subtitle rebuild-page-subtitle", "وقّع مع مواهب حرة، وتابع عروض عملائك، واعرض عميلك على الأندية.")
   );
+  const marketHint = context.firstVisitHint ? context.firstVisitHint("market") : null;
+  if (marketHint) page.append(marketHint);
 
   // حالة النافذة والنموذج وقوائم الصفقات والمالية والأحرار: الأقسام القديمة
   // الكاملة بتتضمّن من app.js (renderMarket) عشان كل الخطافات والسلوك
@@ -1440,11 +1687,19 @@ export function renderWakilMarket(context) {
   const freePanel = node("div", "wakil-tab-panel");
   const clientIds = getClientPlayerIds(save);
   const scoutIds = getScoutPlayerIds(save);
+  // «جديد» في السوق: تقرير كشاف حديث، أو لاعب حر وصل خلال آخر
+  // 7 أيام داخل اللعبة (حقل sinceDate في سجل الأحرار).
+  const freshIds = new Set(getFreshScoutPlayerIds(save));
+  freeAgents.forEach((record) => {
+    if (!record?.playerId) return;
+    const daysSince = daysBetween(record.sinceDate, currentDate);
+    if (daysSince !== null && daysSince >= 0 && daysSince <= 7) freshIds.add(record.playerId);
+  });
   // الافتراضي الذكي: «عملائي والكشاف» لو فيه نتائج، وإلا الكل — عشان
   // السوق ما يفتحش فاضي في حفظ جديد بلا عملاء.
-  const relationCounts = countPlayersByRelation(freePlayers, clientIds, scoutIds);
+  const relationCounts = countPlayersByRelation(freePlayers, clientIds, scoutIds, freshIds);
   const defaultRelation = relationCounts.related > 0 ? "related" : "all";
-  const filters = { position: "all", ageBand: "all", minStars: 0, sort: "rating", relation: defaultRelation, clientIds, scoutIds };
+  const filters = { position: "all", ageBand: "all", minStars: 0, sort: "rating", relation: defaultRelation, clientIds, scoutIds, freshIds };
   const filterBar = node("div", "wakil-filter-bar");
   const filterState = node("div", "wakil-filter-state");
   const renderFreeList = () => {
@@ -1467,6 +1722,7 @@ export function renderWakilMarket(context) {
     filtered.slice(0, 40).forEach((player) => {
       const range = getPotentialRange(player, 0);
       const { isClient } = classifyPlayer(player, clientIds, scoutIds);
+      const decision = isClient ? getPlayerCardDecision(save, player) : null;
       const card = node("article", "wakil-market-card" + (isClient ? " is-client" : ""));
       const art = node("div", "wakil-market-art");
       art.append(createPlayerPortrait(player));
@@ -1474,12 +1730,21 @@ export function renderWakilMarket(context) {
       const nameRow = node("div", "wakil-market-name-row");
       nameRow.append(node("strong", "", player.name));
       if (isClient) nameRow.append(node("span", "client-badge-inline", "عميلك"));
+      if (freshIds.has(player.id)) nameRow.append(node("span", "player-new-badge", "جديد"));
       copy.append(
         nameRow,
         node("span", "", player.position + " · " + player.age + " سنة · " + (player.club ?? "لاعب حر")),
         starsRow(starsForRating(player.rating)),
         node("span", "", "الإمكانيات " + range.low + "–" + range.high + " · القيمة " + formatEuroMoney(player.marketValueEur))
       );
+      // بيانات القرار على البطاقة (النمط #3) — للعملاء فقط.
+      if (decision) {
+        copy.append(node("span", "wakil-market-decision",
+          "ثقة " + decision.trust + "/100 · " + decision.trustLabel +
+          " · خطر مغادرة: " + decision.departureRisk +
+          (decision.daysToExpiry !== null && decision.daysToExpiry !== undefined
+            ? " · العقد ينتهي خلال " + decision.daysToExpiry + " يوم" : "")));
+      }
       card.append(art, copy, actionButton("فتح الملف", "button-outline", () => context.openPlayer(player)));
       list.append(card);
     });
@@ -1507,7 +1772,7 @@ export function renderWakilMarket(context) {
       item.setAttribute("aria-pressed", String(active));
     });
   };
-  ["related", "mine", "scout", "all"].forEach((relation) => {
+  PLAYER_RELATIONS.forEach((relation) => {
     const button = chip(
       PLAYER_RELATION_LABELS[relation] + " (" + relationCounts[relation] + ")",
       filters.relation === relation,
@@ -1696,6 +1961,27 @@ export function openWakilNegotiation(context, offer) {
       riskBar.append(node("p", "", "شروطك قريبة من موقف النادي — الصفقة في أمان نسبيًا."));
     }
     riskArea.append(riskBar);
+
+    // نسبة نجاح حية واحدة (النمط #5): تتحدث مع كل تعديل للراتب
+    // أو القيمة أو الدور — رقم واحد يعلّم قواعد اللعبة.
+    const success = getNegotiationSuccess(neg, neg.marketValueEur);
+    const successBar = node("div", "wakil-success-block tone-" + success.level);
+    successBar.append(
+      node("strong", "", "فرصة قبول العرض: " + success.score + "% — " + success.levelLabel),
+      meterBar(success.score, success.level === "high" ? "success" : success.level === "medium" ? "warning" : "danger")
+    );
+    if (success.reasons.length > 0) {
+      successBar.append(node("p", "", success.reasons.join(" · ")));
+    } else {
+      successBar.append(node("p", "", "شروطك ضمن حدود قبول النادي — العرض مرجح."));
+    }
+    // معاينة أثر الفعل قبل التأكيد (النمط #10 — Top Eleven P2):
+    // النادي سيرد بمضاد بحد أدنى معلوم قبل أن ترسل عرضك.
+    if (success.minFee > 0 && neg.feeEur < success.minFee) {
+      successBar.append(node("p", "wakil-note",
+        "لو بعت بالشروط دي، النادي هيرد بمضاد بحد أدنى " + formatEuroMoney(success.minFee) + "."));
+    }
+    riskArea.append(successBar);
   };
 
   const content = node("div", "wakil-negotiation");
@@ -1706,6 +1992,9 @@ export function openWakilNegotiation(context, offer) {
       (neg.expiresDate ? " · ينتهي " + formatHomeDate(neg.expiresDate) : ""))
   );
   content.append(head);
+  // تلميح أول مرة يفتح فيها المفاوضات (النمط #6) — يختفي بزر «فهمت».
+  const negotiationHint = context.firstVisitHint ? context.firstVisitHint("negotiation") : null;
+  if (negotiationHint) content.append(negotiationHint);
 
   // العنصر 1: دور وقت اللعب (3 شرائح).
   const roleRow = node("div", "wakil-negotiation-row");
@@ -1843,6 +2132,18 @@ export function openWakilNegotiation(context, offer) {
     });
     context.submitTransferCounterOffer(offer.id, buildCounterTerms(neg));
   });
+  // التحقق قبل الفعل (النمط #10 — Top Eleven P2): الفعل غير الصالح
+  // يظهر معطّلًا مع سببه، لا زرًا يعمل ثم يفشل برسالة.
+  const counterBlockedReason = offer.status !== "countered"
+    ? "استنى رد النادي الأول — دوس «محاكاة رد النادي» وبعدها عارض بشروطك."
+    : neg.round >= WAKIL_NEGOTIATION_MAX_ROUNDS
+      ? "ده آخر عرض من النادي في الجولة الرابعة؛ تقدر تقبله أو ترفضه، لكن لا توجد جولة تفاوض إضافية."
+      : null;
+  if (counterBlockedReason) {
+    counterButton.disabled = true;
+    counterButton.setAttribute("aria-disabled", "true");
+    counterButton.title = counterBlockedReason;
+  }
   const walkButton = actionButton("امشي من المفاوضات", "button-outline wakil-danger-button", () => {
     if (walkButton.dataset.confirm !== "1") {
       walkButton.dataset.confirm = "1";
@@ -1852,6 +2153,9 @@ export function openWakilNegotiation(context, offer) {
     context.rejectTransferOffer(offer.id);
   });
   actions.append(counterButton, walkButton);
+  if (counterBlockedReason) {
+    actions.append(node("p", "wakil-note", counterBlockedReason));
+  }
   content.append(actions);
 
   context.openModal("المفاوضات — " + neg.playerName, [content], "إغلاق");
@@ -1869,6 +2173,8 @@ export function renderWakilCalendar(context) {
     node("h1", "page-title rebuild-page-title", "مواعيدي وعقودي"),
     node("p", "page-subtitle rebuild-page-subtitle", "الموسم رايح على فين، وعقود مين بتخلص إمتى.")
   );
+  const calendarHint = context.firstVisitHint ? context.firstVisitHint("calendar") : null;
+  if (calendarHint) page.append(calendarHint);
 
   const seasonSection = node("section", "wakil-season-bar");
   seasonSection.append(
@@ -1950,9 +2256,28 @@ export function renderWakilCalendar(context) {
       });
       reviewSection.append(list);
     }
-    reviewSection.append(node("p", "", "Star Plan لكل العملاء: " + review.goalsDone + " من " + review.goalsTotal + " أهداف مكتملة."));
-    if (review.bestClientName) {
-      reviewSection.append(node("p", "", "أفضل عميل في الموسم: " + review.bestClientName + "."));
+    // بطاقة لكل عميل (النمط #12 — Development Day) بدل السطرين
+    // المجمّعين: Star Plan + ثقة + خطر مغادرة + ألقاب الموسم.
+    if (review.clients.length === 0) {
+      reviewSection.append(node("p", "wakil-note", "لسه مفيش عملاء — مراجعة كل عميل هتظهر هنا بعد أول توقيع."));
+    } else {
+      const list = node("div", "wakil-review-clients");
+      review.clients.forEach((row) => {
+        const card = node("article", "wakil-review-client");
+        const head = node("div", "wakil-review-client-head");
+        head.append(node("strong", "", row.name));
+        if (row.isBest) head.append(node("span", "wakil-best-badge", "⭐ أفضل عميل"));
+        card.append(
+          head,
+          node("span", "", row.club + " · التقييم " + row.rating + " · الإمكانيات " + row.potential),
+          node("span", "", "Star Plan: " + row.starPlanDone + " من " + row.starPlanTotal),
+          meterBar(row.starPlanTotal > 0 ? (row.starPlanDone / row.starPlanTotal) * 100 : 0),
+          node("span", "", "ثقة " + row.trust + "/100 · خطر مغادرة: " + row.departureRisk +
+            (row.honorsCount > 0 ? " · ألقاب الموسم: " + row.honorsCount : ""))
+        );
+        list.append(card);
+      });
+      reviewSection.append(list);
     }
     if (review.finance) {
       reviewSection.append(node("p", "wakil-note", "عمولات مستحقة (تراكمي من الدفتر، مش موسمي): " + formatEuroMoney(review.finance.commissionReceivableEur) + " · " + review.finance.commissionEntryCount + " قيد عمولة."));
@@ -1973,6 +2298,46 @@ export function renderWakilCalendar(context) {
   }
   page.append(archiveSection);
   return page;
+}
+
+// بطاقة هوية الوكيل/الوكالة (النمط #8 — Football Agent Agent Card):
+// المستوى والتقدم للسقف التالي + السمعة + 3 مهارات مشتقة من أثر
+// الموظفين (تفاوض/كشافة/قانون) — الإرهاق غير موجود في اللعبة
+// فلا يُعرض. تُدرج أعلى شاشة الوكالة.
+export function buildAgentIdentityCard(context) {
+  const save = context.save ?? {};
+  const agency = save.agency ?? {};
+  const level = getAgencyLevel(save);
+  const reputation = getAgencyReputationScore(agency.representation ?? {});
+  const modifiers = getAgencyStaffModifiers(save);
+  const card = node("section", "agent-identity-card");
+  card.setAttribute("aria-label", "بطاقة هوية الوكيل");
+  const monogram = node("div", "agent-identity-monogram",
+    String(agency.name ?? "وكالتك").trim().slice(0, 2) || "وك");
+  const copy = node("div", "agent-identity-copy");
+  copy.append(
+    node("span", "agency-label", "بطاقة الوكيل"),
+    node("h2", "", agency.name ?? "وكالتك الجديدة"),
+    node("p", "", "وكالة " + level.title + " · المستوى " + level.level + " من 6 · السمعة " + reputation + "/100")
+  );
+  card.append(monogram, copy);
+  const progress = node("div", "agent-identity-progress");
+  progress.append(
+    node("strong", "", level.clients + " من " + level.clientCap + " عملاء"),
+    meterBar(level.progressPct),
+    node("span", "", level.nextLevel
+      ? "التالي — " + level.nextLevel.title + ": " + level.nextLevel.requirement
+      : "وصلت لأعلى مستوى — أسطورية")
+  );
+  card.append(progress);
+  const skills = node("div", "agent-identity-skills");
+  skills.append(
+    node("span", "agent-identity-skill", "🤝 تفاوض +" + modifiers.negotiationBonus),
+    node("span", "agent-identity-skill", "🔍 كشافة +" + Math.round(modifiers.scoutingAccuracyBonus * 100) + "%"),
+    node("span", "agent-identity-skill", "⚖️ قانون +" + modifiers.legalProtectionBonus + "%")
+  );
+  card.append(skills);
+  return card;
 }
 
 // ---------------------------------------------------------------------------
