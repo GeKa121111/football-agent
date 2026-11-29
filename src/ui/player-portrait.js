@@ -154,8 +154,11 @@ function addGradient(defs, id, stops, attributes = {}) {
  * The player identity remains visible to assistive technology through the wrapper.
  * v2: ستايلان — "flat" (افتراضي) و"shaded" — بنفس الهندسة، والرسم
  * مفوّض إلى src/ui/portraits/style-flat.js / style-shaded.js.
+ * fit: "slice" (افتراضي — يملأ الحاوية بقصّ الزائد) أو "meet" (يظهر
+ * الوجه كاملًا بلا قصّ — لبطاقات القوائم العريضة حيث كان slice يقصّ
+ * قمة الرأس والشعر في حاوية 336×222).
  */
-export function createPlayerPortrait(player, { featured = false, style = "flat" } = {}) {
+export function createPlayerPortrait(player, { featured = false, style = "flat", fit = "slice" } = {}) {
   if (typeof document === "undefined") {
     throw new Error("رسم اللاعب يحتاج إلى بيئة متصفح.");
   }
@@ -175,6 +178,7 @@ export function createPlayerPortrait(player, { featured = false, style = "flat" 
   wrapper.dataset.portraitVersion = String(profile.portraitVersion);
   wrapper.dataset.portraitStyle = profile.portraitStyle;
   wrapper.dataset.renderStyle = renderStyle;
+  wrapper.dataset.portraitFit = fit === "meet" ? "meet" : "slice";
   wrapper.dataset.portraitSeed = profile.portraitSeed === null ? "" : String(profile.portraitSeed);
   wrapper.dataset.role = typeof player?.role === "string" ? player.role : "";
   wrapper.dataset.hairStyle = profile.hairStyle;
@@ -200,7 +204,7 @@ export function createPlayerPortrait(player, { featured = false, style = "flat" 
     role: "presentation",
     "aria-hidden": "true",
     focusable: "false",
-    preserveAspectRatio: "xMidYMid slice"
+    preserveAspectRatio: fit === "meet" ? "xMidYMid meet" : "xMidYMid slice"
   });
 
   const defs = svgElement("defs", svg);

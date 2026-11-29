@@ -286,6 +286,18 @@
   gap: 12px;
 }
 
+/* «عملائي أولًا» (29 نوفمبر 2026): إطار أخضر + شارة «عميلك» جنب الاسم. */
+.wakil-market-card.is-client {
+  border-color: var(--fa-accent);
+  box-shadow: 0 0 0 1px var(--fa-accent);
+}
+.wakil-market-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .wakil-market-art {
   flex: 0 0 80px;
   width: 80px;

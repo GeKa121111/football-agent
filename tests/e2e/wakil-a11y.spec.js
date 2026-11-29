@@ -200,8 +200,9 @@ test.describe("WAKIL accessibility — v2", () => {
     // شرائح الحالة (الثقة/الولاء/خطر المغادرة) تظهر في ملف اللاعب —
     // يُفتح بزر «ملف اللاعب» داخل البطاقة، لا بالنقر على البطاقة نفسها.
     await gotoTab(page, "دوّر على لاعب");
-    await page.locator('.player-card[data-player-id="demo-yassin-adel"]')
-      .getByRole("button", { name: "ملف اللاعب" }).click();
+    const card = page.locator('.player-card[data-player-id="demo-yassin-adel"]');
+    await card.scrollIntoViewIfNeeded();
+    await card.getByRole("button", { name: "ملف اللاعب" }).click();
     await expect(page.locator(".wakil-chip").first()).toBeVisible();
     await page.evaluate(() => { document.documentElement.style.filter = "grayscale(1)"; });
     const chips = await page.locator("#app .wakil-chip:visible").evaluateAll((elements) => elements

@@ -18,7 +18,9 @@ test("published GitHub Pages app boots, navigates and preserves a saved career",
   await expect(page.locator(".rebuild-shell")).toBeVisible();
   await expect(page.locator("#main-content")).toBeVisible();
 
-  await page.locator(".sidebar").getByRole("button", { name: "اللاعبون" }).click();
+  // v2 (29 نوفمبر 2026): تسمية «اللاعبون» القديمة استُبدلت بـ «دوّر على لاعب»
+  // في الشريط الجانبي؛ العنوان «قاعدة اللاعبين» كما هو.
+  await page.locator(".sidebar").getByRole("button", { name: "دوّر على لاعب" }).click();
   await expect(page.locator(".main-stage h1.page-title")).toHaveText("قاعدة اللاعبين");
 
   await page.getByRole("button", { name: "حفظ المسيرة" }).click();

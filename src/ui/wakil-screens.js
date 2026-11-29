@@ -11,6 +11,13 @@
 import { node, actionButton } from "./dom.js";
 import { buildJourneyCard, buildOnboardingCard } from "./journey-card.js";
 import { createPlayerPortrait } from "./player-portrait.js";
+import {
+  getClientPlayerIds,
+  getScoutPlayerIds,
+  classifyPlayer,
+  countPlayersByRelation,
+  PLAYER_RELATION_LABELS
+} from "./client-lists.js";
 import { formatMoney, formatEuroMoney } from "./format.js";
 import { getTodaySummary, toggleWakilTheme, resolveWakilTheme } from "./wakil.js";
 import {
@@ -302,8 +309,17 @@ export function filterMarketPlayers(players = [], filters = {}) {
   const ageBand = filters.ageBand ?? "all";
   const minStars = asInt(filters.minStars, 0);
   const query = String(filters.query ?? "").trim().toLocaleLowerCase("ar");
+  // فلتر العلاقة («عملائي أولًا»): الافتراضي في القوائم هو related
+  // (عملائي + لاعبو الكشاف)؛ بلا relation يبقى السلوك القديم (الكل).
+  const relation = filters.relation ?? null;
+  const toSet = (value) => (value instanceof Set ? value : new Set(Array.isArray(value) ? value : []));
+  const clientIds = toSet(filters.clientIds);
+  const scoutIds = toSet(filters.scoutIds);
   return players.filter((player) => {
     if (!player || typeof player.id !== "string") return false;
+    if (relation === "mine" && !clientIds.has(player.id)) return false;
+    if (relation === "scout" && !scoutIds.has(player.id)) return false;
+    if (relation === "related" && !clientIds.has(player.id) && !scoutIds.has(player.id)) return false;
     if (position !== "all" && player.position !== position && player.role !== position) return false;
     const age = asInt(player.age, 25);
     if (ageBand === "u21" && age >= 21) return false;
@@ -1422,7 +1438,13 @@ export function renderWakilMarket(context) {
 
   // — تبويب الأحرار: فلاتر + بطاقات بنطاق إمكانات —
   const freePanel = node("div", "wakil-tab-panel");
-  const filters = { position: "all", ageBand: "all", minStars: 0, sort: "rating" };
+  const clientIds = getClientPlayerIds(save);
+  const scoutIds = getScoutPlayerIds(save);
+  // الافتراضي الذكي: «عملائي والكشاف» لو فيه نتائج، وإلا الكل — عشان
+  // السوق ما يفتحش فاضي في حفظ جديد بلا عملاء.
+  const relationCounts = countPlayersByRelation(freePlayers, clientIds, scoutIds);
+  const defaultRelation = relationCounts.related > 0 ? "related" : "all";
+  const filters = { position: "all", ageBand: "all", minStars: 0, sort: "rating", relation: defaultRelation, clientIds, scoutIds };
   const filterBar = node("div", "wakil-filter-bar");
   const filterState = node("div", "wakil-filter-state");
   const renderFreeList = () => {
@@ -1433,19 +1455,27 @@ export function renderWakilMarket(context) {
         "مفيش لاعبين مطابقين للفلتر ده",
         "جرّب توسّع الفلتر أو استنى السوق يتجدد الأسبوع الجاي.",
         "امسح الفلاتر",
-        () => { Object.assign(filters, { position: "all", ageBand: "all", minStars: 0, sort: "rating" }); renderFreeList(); }
+        () => {
+          Object.assign(filters, { position: "all", ageBand: "all", minStars: 0, sort: "rating", relation: defaultRelation });
+          syncRelationChips();
+          renderFreeList();
+        }
       ));
       return;
     }
     const list = node("div", "wakil-market-list");
     filtered.slice(0, 40).forEach((player) => {
       const range = getPotentialRange(player, 0);
-      const card = node("article", "wakil-market-card");
+      const { isClient } = classifyPlayer(player, clientIds, scoutIds);
+      const card = node("article", "wakil-market-card" + (isClient ? " is-client" : ""));
       const art = node("div", "wakil-market-art");
       art.append(createPlayerPortrait(player));
       const copy = node("div", "wakil-market-copy");
+      const nameRow = node("div", "wakil-market-name-row");
+      nameRow.append(node("strong", "", player.name));
+      if (isClient) nameRow.append(node("span", "client-badge-inline", "عميلك"));
       copy.append(
-        node("strong", "", player.name),
+        nameRow,
         node("span", "", player.position + " · " + player.age + " سنة · " + (player.club ?? "لاعب حر")),
         starsRow(starsForRating(player.rating)),
         node("span", "", "الإمكانيات " + range.low + "–" + range.high + " · القيمة " + formatEuroMoney(player.marketValueEur))
@@ -1467,6 +1497,26 @@ export function renderWakilMarket(context) {
       });
     }));
   });
+  // تبويبات العلاقة («عملائي أولًا»): الافتراضي عملائي + لاعبو الكشاف،
+  // والتبديل بينها لا يمس فلاتر المركز/الترتيب.
+  const relationChips = node("div", "wakil-chips wakil-relation-chips");
+  const syncRelationChips = () => {
+    relationChips.querySelectorAll(".wakil-chip-filter").forEach((item) => {
+      const active = item.dataset.relation === filters.relation;
+      item.classList.toggle("is-active", active);
+      item.setAttribute("aria-pressed", String(active));
+    });
+  };
+  ["related", "mine", "scout", "all"].forEach((relation) => {
+    const button = chip(
+      PLAYER_RELATION_LABELS[relation] + " (" + relationCounts[relation] + ")",
+      filters.relation === relation,
+      () => { filters.relation = relation; syncRelationChips(); renderFreeList(); }
+    );
+    button.dataset.relation = relation;
+    button.setAttribute("aria-pressed", String(filters.relation === relation));
+    relationChips.append(button);
+  });
   const sortSelect = node("select", "search-input wakil-sort-select");
   sortSelect.setAttribute("aria-label", "ترتيب السوق");
   [["rating", "الأعلى تقييمًا"], ["potential", "الأعلى إمكانيات"], ["value", "الأغلى قيمة"], ["youngest", "الأصغر سنًا"]].forEach(([value, label]) => {
@@ -1475,7 +1525,7 @@ export function renderWakilMarket(context) {
     sortSelect.append(option);
   });
   sortSelect.addEventListener("change", () => { filters.sort = sortSelect.value; renderFreeList(); });
-  filterBar.append(positionChips, sortSelect);
+  filterBar.append(relationChips, positionChips, sortSelect);
   freePanel.append(filterBar, filterState);
   renderFreeList();
   panels.free = freePanel;

@@ -988,3 +988,72 @@
 .football-archive-card { display: grid; gap: 5px; padding: 10px; border: 1px solid var(--fa-border); border-radius: 10px; }
 .football-archive-card strong { color: var(--fa-text); font-size: 11px; }
 .football-archive-card span, .football-archive-card small { color: var(--fa-muted); font-size: 10px; line-height: 1.6; }
+
+/* — «عملائي أولًا» (29 نوفمبر 2026): تبويبات العلاقة + شارة «عميلك» — */
+.player-relation-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.player-relation-tab {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--fa-border);
+  border-radius: 999px;
+  color: var(--fa-text-soft);
+  background: var(--fa-surface);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.player-relation-tab.is-active {
+  border-color: var(--fa-accent);
+  color: var(--fa-accent-ink);
+  background: var(--fa-accent);
+  font-weight: 800;
+}
+.player-card.is-client {
+  border-color: var(--fa-accent);
+  box-shadow: 0 0 0 1px var(--fa-accent), var(--fa-shadow-panel);
+}
+/* الشارة فوق الصورة: أعلى اليسار — التقييم أعلى اليمين والمركز
+   أسفل اليسار والجنسية أسفل اليمين، فالزاوية دي فاضية. */
+.player-client-badge {
+  position: absolute;
+  z-index: 6;
+  top: 10px;
+  /* أعلى اليسار فيزيائيًا: التقييم أعلى اليمين والمركز أسفل اليسار
+     والجنسية أسفل اليمين — left ثابت لأن inset-inline-start في RTL
+     هو اليمين وسيصطدم بالتقييم. */
+  left: 10px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  color: var(--fa-accent-ink);
+  background: var(--fa-accent);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.client-badge-inline {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  color: var(--fa-accent-ink);
+  background: var(--fa-accent);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.free-agent-row.is-client {
+  border-inline-start: 3px solid var(--fa-accent);
+}
+.free-agent-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
