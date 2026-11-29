@@ -13,6 +13,16 @@ async function navigateTo(page, view) {
   await expect(button).toHaveAttribute("aria-current", "page");
 }
 
+// «قدّم أسبوع» يعرض ملخص الأسبوع (النمط #7) في مودال — يُغلق بزر
+// «تمام» قبل متابعة التدفق، وإلا حجب المودال شريط التنقل.
+async function advanceWeekAndCloseDigest(page) {
+  await page.locator(".week-advance-button").click();
+  const digest = page.getByRole("dialog", { name: "ملخص الأسبوع" });
+  await expect(digest).toBeVisible();
+  await digest.getByRole("button", { name: "تمام" }).click();
+  await expect(digest).toHaveCount(0);
+}
+
 async function hasNoHorizontalOverflow(page) {
   const dimensions = await page.evaluate(() => ({
     viewport: window.innerWidth,
@@ -986,7 +996,7 @@ test.describe("Mobile experience", () => {
     expect(started.world.scouting.reports).toHaveLength(0);
 
     await navigateTo(page, "النهاردة");
-    await page.locator(".week-advance-button").click();
+    await advanceWeekAndCloseDigest(page);
 
     const completed = await page.evaluate(() => JSON.parse(localStorage.getItem("football-agent.save")));
     expect(completed.world.currentDate).toBe("2026-07-08");
@@ -1195,7 +1205,8 @@ test.describe("Mobile experience", () => {
     });
     await page.reload();
 
-    await page.locator(".week-advance-button").click();
+    // ملخص الأسبوع (النمط #7) حل محل توست «7 أيام» القديم.
+    await advanceWeekAndCloseDigest(page);
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("football-agent.save")));
     expect(saved.world.currentDate).toBe("2027-07-04");
     expect(saved.career.day).toBe(370);
@@ -1206,7 +1217,6 @@ test.describe("Mobile experience", () => {
     expect(saved.world.events.some((event) => event.type === "weekly-briefing" && event.date === "2027-06-28")).toBe(true);
     expect(saved.world.events.some((event) => event.type === "season-opening" && event.date === "2027-07-01")).toBe(true);
     expect(saved.world.inbox.every((message) => saved.world.events.some((event) => event.id === message.eventId))).toBe(true);
-    await expect(page.locator(".toast-message")).toContainText("7 أيام");
     await page.reload();
     const restored = await page.evaluate(() => JSON.parse(localStorage.getItem("football-agent.save")));
     expect(restored.world.currentDate).toBe("2027-07-04");
@@ -1615,7 +1625,7 @@ test.describe("Inbox archive", () => {
     expect(started.world.scouting.activeMissions[0].accuracy).toBeGreaterThan(0.62);
 
     await navigateTo(page, "النهاردة");
-    await page.locator(".week-advance-button").click();
+    await advanceWeekAndCloseDigest(page);
 
     const completed = await page.evaluate(() => JSON.parse(localStorage.getItem("football-agent.save")));
     const scout = completed.world.scouting.scouts.find((item) => item.id === "scout-north-africa");
@@ -1653,7 +1663,7 @@ test.describe("Scouting discovery channels and observation history", () => {
 
     const advanceSevenDays = async () => {
       await navigateTo(page, "النهاردة");
-      await page.locator(".week-advance-button").click();
+      await advanceWeekAndCloseDigest(page);
       await navigateTo(page, "ابعت كشاف");
     };
 

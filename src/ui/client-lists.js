@@ -13,13 +13,15 @@
 // - related: عملائي + لاعبو الكشاف (الافتراضي)
 // - mine: عملائي فقط
 // - scout: لاعبو الكشاف فقط
+// - new: وصل حديثًا (تقرير كشاف خلال آخر 7 أيام داخل اللعبة)
 // - all: الكل
-export const PLAYER_RELATIONS = Object.freeze(["related", "mine", "scout", "all"]);
+export const PLAYER_RELATIONS = Object.freeze(["related", "mine", "scout", "new", "all"]);
 
 export const PLAYER_RELATION_LABELS = Object.freeze({
   related: "عملائي والكشاف",
   mine: "عملائي",
   scout: "من الكشاف",
+  new: "وصل حديثًا",
   all: "الكل"
 });
 
@@ -83,29 +85,73 @@ export function classifyPlayer(player, clientIds, scoutIds) {
   };
 }
 
-export function filterPlayersByRelation(players = [], relation = "related", clientIds, scoutIds) {
+// هل التاريخ داخل نافذة آخر N يومًا قبل التاريخ الحالي داخل اللعبة؟
+// (لشارة «جديد» — النمط #11 في research/UI-STUDY-2026-11-29.md.)
+export function isDateWithinWindow(date, currentDate, windowDays = 7) {
+  if (typeof date !== "string" || typeof currentDate !== "string") return false;
+  const window = Number.isSafeInteger(windowDays) && windowDays >= 0 ? windowDays : 7;
+  const from = Date.parse(date + "T00:00:00.000Z");
+  const to = Date.parse(currentDate + "T00:00:00.000Z");
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return false;
+  const days = Math.round((to - from) / 86400000);
+  return days >= 0 && days <= window;
+}
+
+// لاعبون «جدد»: ظهروا في تقرير كشاف اكتمل خلال آخر 7 أيام داخل
+// اللعبة، أو في ملاحظة رصد خلال نفس النافذة.
+export function getFreshScoutPlayerIds(save = {}, windowDays = 7) {
+  const ids = new Set();
+  const currentDate = save.world?.currentDate;
+  if (typeof currentDate !== "string") return ids;
+  const scouting = save.world?.scouting ?? {};
+  const reports = Array.isArray(scouting.reports) ? scouting.reports : [];
+  reports.forEach((report) => {
+    if (!isDateWithinWindow(report?.completedDate, currentDate, windowDays)) return;
+    const findings = Array.isArray(report?.findings) ? report.findings : [];
+    findings.forEach((finding) => {
+      if (typeof finding?.playerId === "string" && finding.playerId.trim()) {
+        ids.add(finding.playerId);
+      }
+    });
+  });
+  const observations = Array.isArray(scouting.observations) ? scouting.observations : [];
+  observations.forEach((observation) => {
+    if (isDateWithinWindow(observation?.observedAt, currentDate, windowDays) &&
+        typeof observation?.playerId === "string" && observation.playerId.trim()) {
+      ids.add(observation.playerId);
+    }
+  });
+  return ids;
+}
+
+export function filterPlayersByRelation(players = [], relation = "related", clientIds, scoutIds, freshIds) {
   const list = (Array.isArray(players) ? players : []).filter(Boolean);
   const clients = toIdSet(clientIds);
   const scouts = toIdSet(scoutIds);
+  const fresh = toIdSet(freshIds);
   if (relation === "mine") return list.filter((player) => clients.has(player.id));
   if (relation === "scout") return list.filter((player) => scouts.has(player.id));
+  if (relation === "new") return list.filter((player) => fresh.has(player.id));
   if (relation === "all") return list;
   return list.filter((player) => clients.has(player.id) || scouts.has(player.id));
 }
 
-export function countPlayersByRelation(players = [], clientIds, scoutIds) {
+export function countPlayersByRelation(players = [], clientIds, scoutIds, freshIds) {
   const list = (Array.isArray(players) ? players : []).filter(Boolean);
   const clients = toIdSet(clientIds);
   const scouts = toIdSet(scoutIds);
+  const fresh = toIdSet(freshIds);
   let mine = 0;
   let scout = 0;
   let related = 0;
+  let freshCount = 0;
   list.forEach((player) => {
     const isClient = clients.has(player.id);
     const isScout = scouts.has(player.id);
     if (isClient) mine += 1;
     if (isScout) scout += 1;
     if (isClient || isScout) related += 1;
+    if (fresh.has(player.id)) freshCount += 1;
   });
-  return { related, mine, scout, all: list.length };
+  return { related, mine, scout, new: freshCount, all: list.length };
 }

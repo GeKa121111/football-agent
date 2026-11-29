@@ -9,6 +9,7 @@ export function createAppShell({
   saveLabel,
   onSave,
   onNavigate,
+  onAdvanceWeek,
   agencyName,
   page
 }) {
@@ -107,6 +108,14 @@ export function createAppShell({
   skipLink.href = "#main-content";
   skipLink.setAttribute("aria-controls", "main-content");
 
-  shell.append(skipLink, header, layout, bottomNav);
+  // زر «قدّم أسبوع» ثابت (النمط #1 — FM Mobile Action Bar): عائم فوق
+  // الشريط السفلي المثبّت على الموبايل، فيوصل له من أي شاشة بلا سكرول.
+  // على سطح المكتب مخفي (الشريط الجانبي ثابت وزر «النهاردة» فوق).
+  const advanceFab = typeof onAdvanceWeek === "function"
+    ? actionButton("قدّم أسبوع ›", "advance-week-fab", onAdvanceWeek)
+    : null;
+  if (advanceFab) advanceFab.setAttribute("aria-label", "قدّم أسبوعًا في المسيرة");
+
+  shell.append(skipLink, header, layout, bottomNav, ...(advanceFab ? [advanceFab] : []));
   return shell;
 }

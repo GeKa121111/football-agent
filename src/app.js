@@ -36,9 +36,12 @@ import { createPlayerPortrait } from "./ui/player-portrait.js";
 import {
   getClientPlayerIds,
   getScoutPlayerIds,
+  getFreshScoutPlayerIds,
+  isDateWithinWindow,
   classifyPlayer,
   filterPlayersByRelation,
   countPlayersByRelation,
+  PLAYER_RELATIONS,
   PLAYER_RELATION_LABELS
 } from "./ui/client-lists.js";
 import { getInternationalTournamentOverview } from "./engines/international-tournament-simulation.js";
@@ -264,8 +267,18 @@ import {
   buildPlayerStorySection,
   openWakilNegotiation,
   applyTrainingPlan,
-  migrateTransferRoomToSave
+  migrateTransferRoomToSave,
+  getPlayerCardDecision,
+  getStarPlanRewards,
+  buildWeeklyDigest,
+  renderWeeklyDigestContent,
+  buildAgentIdentityCard
 } from "./ui/wakil-screens.js";
+import {
+  isFirstVisit,
+  markViewVisited,
+  buildContextHintCard
+} from "./ui/contextual-help.js";
 
 let modalSequence = 0;
 
@@ -344,9 +357,13 @@ function playerCard(player, onDetails, options = {}) {
   if (options.isClient) visual.append(node("span", "player-client-badge", "عميلك"));
 
   const info = node("div", "player-card-info");
+  const nameHeading = node("h3", "player-name", player.name);
+  // شارة «جديد» (النمط #11 — Top Eleven NEW): بجانب الاسم، لا فوق
+  // الصورة — الزاوية العلوية مشغولة بشارة العميل والتقييم.
+  if (options.isNew) nameHeading.append(node("span", "player-new-badge", "جديد"));
   info.append(
     node("p", "player-country", player.age + " سنة · " + (player.foot === "left" ? "قدم يسرى" : "قدم يمنى")),
-    node("h3", "player-name", player.name)
+    nameHeading
   );
   const clubLine = node("div", "player-club-line");
   clubLine.append(
@@ -374,13 +391,102 @@ function playerCard(player, onDetails, options = {}) {
   );
   info.append(stats);
 
+  // بيانات القرار على البطاقة نفسها (النمط #3 — Top Eleven P1):
+  // الثقة والولاء وخطر المغادرة وأيام العقد — للعملاء فقط، ومن غير
+  // فتح الملف. الحالة تُنقل بنص + رمز معًا، لا باللون وحده.
+  if (options.decision) {
+    info.append(buildDecisionStrip(options.decision));
+  }
+
   const footer = node("div", "player-card-footer");
   footer.append(
     node("span", "scout-status", player.status),
+    actionButton("لمحة", "text-button player-peek-toggle", () => togglePeek(card, player, onDetails, options.peek)),
     actionButton("ملف اللاعب", "text-button", () => onDetails(player))
   );
   card.append(visual, info, footer);
   return card;
+}
+
+// شريط بيانات القرار للعميل: ثقة/ولاء + خطر مغادرة + عقد الوكيل.
+function buildDecisionStrip(decision) {
+  const strip = node("div", "player-decision-strip");
+  strip.append(node("p", "player-decision-trust",
+    "الثقة " + decision.trust + "/100 · " + decision.trustLabel +
+    " · ولاء " + decision.loyalty + "/5 · " + decision.loyaltyLabel));
+  const riskTone = decision.departureRisk === "عالي" ? "high"
+    : decision.departureRisk === "متوسط" ? "medium" : "low";
+  const riskIcon = decision.departureRisk === "عالي" ? "⚠ "
+    : decision.departureRisk === "متوسط" ? "◐ " : "✓ ";
+  strip.append(node("p", "player-decision-risk tone-" + riskTone,
+    riskIcon + "خطر مغادرة: " + decision.departureRisk));
+  if (decision.hasContract && decision.daysToExpiry !== null && decision.daysToExpiry !== undefined) {
+    const days = decision.daysToExpiry;
+    strip.append(node("p", "player-decision-contract" + (days <= 30 ? " is-urgent" : ""),
+      days <= 0
+        ? "⚠ عقد الوكيل انتهى — جدّده فورًا"
+        : days <= 30
+          ? "⚠ عقد الوكيل ينتهي خلال " + days + " يوم"
+          : "عقد الوكيل ينتهي خلال " + days + " يوم"));
+  } else if (decision.hasContract === false) {
+    strip.append(node("p", "player-decision-contract", "بلا عقد تمثيل نشط"));
+  }
+  if (decision.commissionRate > 0 && decision.contractTypeLabel) {
+    strip.append(node("p", "player-decision-commission",
+      "عمولة " + decision.commissionRate + "% · " + decision.contractTypeLabel));
+  }
+  return strip;
+}
+
+// «لمحة» (النمط #9 — Top Eleven P5): توسّع مضمّن في البطاقة نفسها
+// بأهم فعلين، بدل Modal فوق Modal. يُبنى عند أول ضغطة فقط.
+function togglePeek(card, player, onDetails, peek) {
+  const toggle = card.querySelector(".player-peek-toggle");
+  const existing = card.querySelector(".player-peek");
+  if (existing) {
+    const willShow = existing.hidden;
+    existing.hidden = !willShow;
+    toggle?.setAttribute("aria-expanded", String(willShow));
+    toggle.textContent = willShow ? "إخفاء اللمحة" : "لمحة";
+    return;
+  }
+  const panel = node("div", "player-peek");
+  panel.hidden = false;
+  const goals = peek?.goals ?? [];
+  const done = goals.filter((goal) => goal.done).length;
+  panel.append(node("strong", "player-peek-title",
+    "خطة النجم: " + done + " من " + goals.length + " أهداف مكتملة"));
+  goals.forEach((goal) => {
+    panel.append(node("p", "player-peek-goal",
+      (goal.done ? "✓ " : "○ ") + goal.title + " — " + goal.current + "/" + goal.target + " " + goal.unit));
+  });
+  if (typeof peek?.appearances === "number") {
+    panel.append(node("p", "player-peek-appearances", "مشاركات الموسم: " + peek.appearances));
+  }
+  const actions = node("div", "player-peek-actions");
+  actions.append(actionButton("افتح الملف", "button-outline", () => onDetails(player)));
+  if (peek?.onDossier) {
+    actions.append(actionButton("شوف عقد التمثيل", "button-outline", () => peek.onDossier()));
+  } else if (peek?.onScout) {
+    actions.append(actionButton("ابعت كشاف", "button-outline", () => peek.onScout()));
+  }
+  panel.append(actions);
+  card.append(panel);
+  toggle?.setAttribute("aria-expanded", "true");
+  toggle.textContent = "إخفاء اللمحة";
+}
+
+// بيانات اللمحة للاعب: أهداف Star Plan + مشاركات الموسم + الفعلان
+// السياقيان (عقد التمثيل للعميل، الكشاف لغير العميل).
+function buildPlayerPeekData(context, player, decision) {
+  return {
+    goals: getStarPlanRewards(player),
+    appearances: Number(player.seasonPerformance?.appearances) || 0,
+    onDossier: decision?.contractId
+      ? () => context.openRepresentationClientDossier(decision.contractId)
+      : null,
+    onScout: () => context.navigate("scouting")
+  };
 }
 
 function statMini(label, value) {
@@ -668,7 +774,8 @@ function renderPlayers(context) {
   const availablePlayers = context.players ?? WORLD_PLAYERS;
   const clientIds = getClientPlayerIds(context.save ?? {});
   const scoutIds = getScoutPlayerIds(context.save ?? {});
-  const relationCounts = countPlayersByRelation(availablePlayers, clientIds, scoutIds);
+  const freshIds = getFreshScoutPlayerIds(context.save ?? {});
+  const relationCounts = countPlayersByRelation(availablePlayers, clientIds, scoutIds, freshIds);
   // الافتراضي «عملائي والكشاف»، لكن لو لسه مفيش عملاء ولا لاعبي كشاف
   // (حفظ جديد) نعرض الكل — من غير ده قاعدة اللاعبين تبقى فاضية تمامًا
   // في أول لعبة. تبويب «عملائي والكشاف» يفضل متاحًا ويعرض حالته الفاضية
@@ -681,6 +788,8 @@ function renderPlayers(context) {
     node("h1", "page-title rebuild-page-title", "قاعدة اللاعبين"),
     node("p", "page-subtitle rebuild-page-subtitle", "ابحث وقارن، وافتح ملف اللاعب قبل قرار المتابعة أو التمثيل.")
   );
+  const playersHint = context.firstVisitHint ? context.firstVisitHint("players") : null;
+  if (playersHint) page.append(playersHint);
 
   // تبويبات العلاقة («عملائي أولًا»): الافتراضي عملائي + لاعبو الكشاف
   // بس، عشان محمد يشوف على طول مين المتعاقد معاهم ومين جاي من الكشاف.
@@ -697,7 +806,7 @@ function renderPlayers(context) {
     });
     refresh();
   };
-  ["related", "mine", "scout", "all"].forEach((value) => {
+  PLAYER_RELATIONS.forEach((value) => {
     const button = actionButton(
       PLAYER_RELATION_LABELS[value] + " (" + relationCounts[value] + ")",
       "player-relation-tab" + (value === relation ? " is-active" : ""),
@@ -776,7 +885,7 @@ function renderPlayers(context) {
     const selectedRole = role.value;
     const selectedCountry = country.value;
     const selectedLeague = league.value;
-    const relatedPlayers = filterPlayersByRelation(availablePlayers, relation, clientIds, scoutIds);
+    const relatedPlayers = filterPlayersByRelation(availablePlayers, relation, clientIds, scoutIds, freshIds);
     const filtered = relatedPlayers.filter((player) => {
       const matchesText = [player.name, player.club, player.position, player.country, player.league]
         .some((value) => String(value ?? "").toLocaleLowerCase("ar").includes(query));
@@ -798,7 +907,8 @@ function renderPlayers(context) {
         const emptyCopy = {
           related: ["لسه مفيش عملاء ولا لاعبي كشاف", "وقّع أول عميل من السوق أو ابعت كشاف يكتشف مواهب."],
           mine: ["لسه مفيش عملاء", "لما توقّع عقد تمثيل مع لاعب هيظهر هنا."],
-          scout: ["لسه مفيش لاعبي كشاف", "ابعت بعثة كشف من شاشة «ابعت كشاف» وهتظهر نتائجها هنا."]
+          scout: ["لسه مفيش لاعبي كشاف", "ابعت بعثة كشف من شاشة «ابعت كشاف» وهتظهر نتائجها هنا."],
+          new: ["لسه مفيش لاعبين جدد", "المواهب الجديدة من تقارير الكشاف بتظهر هنا لمدة أسبوع من وصول التقرير."]
         }[relation];
         grid.replaceChildren(emptyResults(
           emptyCopy[0],
@@ -829,7 +939,13 @@ function renderPlayers(context) {
     }
     grid.replaceChildren(...sorted.map((player) => {
       const { isClient } = classifyPlayer(player, clientIds, scoutIds);
-      return playerCard(player, context.openPlayer, { isClient });
+      const decision = isClient ? getPlayerCardDecision(context.save, player) : null;
+      return playerCard(player, context.openPlayer, {
+        isClient,
+        isNew: freshIds.has(player.id),
+        decision,
+        peek: buildPlayerPeekData(context, player, decision)
+      });
     }));
   };
 
@@ -1028,6 +1144,8 @@ function renderFootball(context) {
     node("h1", "page-title rebuild-page-title", "المباريات وتطور اللاعبين"),
     node("p", "page-subtitle rebuild-page-subtitle", "تابع جدول المسابقات ونتائج المباريات، واضبط خطة تدريب لاعبي قاعدة العالم.")
   );
+  const footballHint = context.firstVisitHint ? context.firstVisitHint("football") : null;
+  if (footballHint) page.append(footballHint);
 
   const football = context.save.world.football;
   const clubById = new Map(WORLD_DATABASE.clubs.map((club) => [club.id, club]));
@@ -1456,6 +1574,8 @@ function renderScouting(context) {
     node("h1", "page-title rebuild-page-title", "الكشافون"),
     node("p", "page-subtitle rebuild-page-subtitle", "أطلق بعثة، ثم راجع تقرير المواهب وأسباب كل ترشيح.")
   );
+  const scoutingHint = context.firstVisitHint ? context.firstVisitHint("scouting") : null;
+  if (scoutingHint) page.append(scoutingHint);
 
   const summary = node("div", "metrics-grid scouting-metrics");
   summary.append(
@@ -1590,8 +1710,14 @@ function renderScouting(context) {
     reports.slice(0, 8).forEach((report) => {
       const row = node("article", "scout-report-row");
       const copy = node("div", "scout-report-copy");
+      const titleRow = node("div", "scout-report-title-row");
+      titleRow.append(node("strong", "", report.missionName));
+      // شارة «جديد» (النمط #11): تقرير اكتمل خلال آخر 7 أيام.
+      if (isDateWithinWindow(report.completedDate, context.save.world.currentDate)) {
+        titleRow.append(node("span", "player-new-badge", "جديد"));
+      }
       copy.append(
-        node("strong", "", report.missionName),
+        titleRow,
         node("span", "", formatHomeDate(report.completedDate) + " · " + getScoutingSourceLabel(report.sourceId ?? "all") + " · " + report.candidateCount + " موهبة · دقة " + Math.round(report.accuracy * 100) + "%" + (report.scoutName ? " · " + report.scoutName : ""))
       );
       row.append(copy, actionButton("عرض التقرير", "button-outline scout-report-button", () => context.openScoutingReport(report)));
@@ -1616,7 +1742,8 @@ function renderScouting(context) {
   const availablePlayers = context.players ?? WORLD_PLAYERS;
   const clientIds = getClientPlayerIds(context.save ?? {});
   const scoutIds = getScoutPlayerIds(context.save ?? {});
-  const relationCounts = countPlayersByRelation(availablePlayers, clientIds, scoutIds);
+  const freshIds = getFreshScoutPlayerIds(context.save ?? {});
+  const relationCounts = countPlayersByRelation(availablePlayers, clientIds, scoutIds, freshIds);
   // نفس الافتراضي الذكي في قاعدة اللاعبين: «عملائي والكشاف» لو فيه
   // نتائج، وإلا الكل — عشان حفظ جديد بلا عملاء ما يفتحش على شبكة فاضية.
   const defaultRelation = () => (relationCounts.related > 0 ? "related" : "all");
@@ -1640,7 +1767,7 @@ function renderScouting(context) {
     });
     refresh();
   };
-  ["related", "mine", "scout", "all"].forEach((value) => {
+  PLAYER_RELATIONS.forEach((value) => {
     const button = actionButton(
       PLAYER_RELATION_LABELS[value] + " (" + relationCounts[value] + ")",
       "player-relation-tab" + (value === relation ? " is-active" : ""),
@@ -1655,7 +1782,7 @@ function renderScouting(context) {
   const refresh = () => {
     const query = search.value.trim().toLocaleLowerCase("ar");
     const role = position.value;
-    const relatedPlayers = filterPlayersByRelation(availablePlayers, relation, clientIds, scoutIds);
+    const relatedPlayers = filterPlayersByRelation(availablePlayers, relation, clientIds, scoutIds, freshIds);
     const filtered = relatedPlayers.filter((player) => {
       const matchesText = [player.name, player.club, player.position, player.country].some((value) =>
         value.toLocaleLowerCase("ar").includes(query)
@@ -1670,7 +1797,8 @@ function renderScouting(context) {
         const emptyCopy = {
           related: ["لسه مفيش عملاء ولا لاعبي كشاف", "وقّع أول عميل من السوق أو ابعت بعثة كشف — نتائجها هتظهر هنا."],
           mine: ["لسه مفيش عملاء", "لما توقّع عقد تمثيل مع لاعب هيظهر هنا."],
-          scout: ["لسه مفيش لاعبي كشاف", "ابعت بعثة كشف من فوق وهتظهر نتائجها هنا بعد انتهاء مدتها."]
+          scout: ["لسه مفيش لاعبي كشاف", "ابعت بعثة كشف من فوق وهتظهر نتائجها هنا بعد انتهاء مدتها."],
+          new: ["لسه مفيش لاعبين جدد", "المواهب الجديدة من تقارير الكشاف بتظهر هنا لمدة أسبوع من وصول التقرير."]
         }[relation];
         grid.replaceChildren(emptyResults(
           emptyCopy[0],
@@ -1696,7 +1824,13 @@ function renderScouting(context) {
 
     grid.replaceChildren(...filtered.map((player) => {
       const { isClient } = classifyPlayer(player, clientIds, scoutIds);
-      const card = playerCard(player, context.openPlayer, { isClient });
+      const decision = isClient ? getPlayerCardDecision(context.save, player) : null;
+      const card = playerCard(player, context.openPlayer, {
+        isClient,
+        isNew: freshIds.has(player.id),
+        decision,
+        peek: buildPlayerPeekData(context, player, decision)
+      });
       const alreadyWatched = context.watchlist.has(player.id);
       const follow = actionButton(
         alreadyWatched ? "✓  في قائمة المتابعة" : "＋  أضف للمتابعة",
@@ -2975,10 +3109,14 @@ function renderAgency(context) {
     node("h1", "page-title rebuild-page-title", "الوكالة"),
     node("p", "page-subtitle rebuild-page-subtitle", "ابنِ قائمة عملائك، وتفاوض على شروط التمثيل.")
   );
+  const agencyHint = context.firstVisitHint ? context.firstVisitHint("agency") : null;
+  if (agencyHint) page.append(agencyHint);
 
   // المرحلة 2 من وكيل: تبويبات المالية/الموظفون/المكتب فوق صفحة الوكالة
   // الحالية — باقي الصفحة (العقود والموظفين والإدارة) كما هي تحتها.
   if (context.wakilEnabled) {
+    // بطاقة هوية الوكيل (النمط #8): المستوى والسمعة والمهارات فوق.
+    page.append(buildAgentIdentityCard(context));
     page.append(renderWakilAgencyTabs(context));
   }
 
@@ -4630,11 +4768,11 @@ export function mountApp(root) {
       state.save = simulationResult.save;
       if (saveCareer()) {
         render();
-        toast(simulationResult.completedReports.length > 0
-          ? "تم تقدم أسبوع واكتمل تقرير بعثة كشف جديدة."
-          : simulationResult.expiredContracts.length > 0 || simulationResult.expiredOffers.length > 0
-            ? "تم تقدم 7 أيام وأُرشف عقد أو عرض انتهت صلاحيته."
-            : "تم تقدم 7 أيام بالترتيب، مع معالجة المواعيد والأحداث والمهام اليومية.");
+        // ملخص أسبوعي واحد (النمط #7) بدل toast بثلاثة فروع: الرصيد
+        // والعمولات ونتائج العملاء والتقارير والرسائل الجديدة.
+        const digest = buildWeeklyDigest(
+          previousSave, state.save, simulationResult, getCurrentWorldPlayers(state.save));
+        openModal("ملخص الأسبوع", renderWeeklyDigestContent(digest), "تمام");
       } else {
         state.save = previousSave;
       }
@@ -5033,6 +5171,28 @@ export function mountApp(root) {
     search.focus();
   }
 
+  // حفظ هادئ بلا toast — لكتابة حالة الواجهة (زيارة صفحة أول مرة)
+  // من غير إزعاج اللاعب برسالة «تم الحفظ» عند كل تنقل.
+  function quietSave() {
+    if (!state.canWrite) return false;
+    try {
+      state.save = writeSave(state.save);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // بطاقة تلميح أول زيارة للصفحة (النمط #6 — FM Mobile Assistant
+  // Help): تظهر مرة واحدة حتى يغلقها اللاعب بزر «فهمت»، فيُسجَّل
+  // الإغلاق في الحفظ. تعيد null إن كانت الصفحة زِيرت من قبل.
+  function firstVisitHint(view) {
+    if (!isFirstVisit(state.save, view)) return null;
+    return buildContextHintCard(view, (dismissedView) => {
+      if (markViewVisited(state.save, dismissedView)) quietSave();
+    });
+  }
+
   function navigate(view) {
     state.view = view;
     render({ focusMain: true });
@@ -5324,6 +5484,7 @@ export function mountApp(root) {
       save: state.save,
       wakilEnabled: isWakilEnabled(),
       navigate,
+      firstVisitHint,
       openPlayer,
       openModal,
       openWakilNegotiation: (offer) => openWakilNegotiation(context, offer),
@@ -5504,6 +5665,7 @@ export function mountApp(root) {
       saveLabel: state.isSaved ? "✓ محفوظ" : "حفظ المسيرة",
       onSave: saveCareer,
       onNavigate: navigate,
+      onAdvanceWeek: advanceWeek,
       agencyName: state.save.agency.name,
       page
     });

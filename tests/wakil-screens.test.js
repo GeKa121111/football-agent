@@ -9,6 +9,11 @@ import {
   starsForRating,
   getPotentialRange,
   getPlayerTrust,
+  getActiveRepresentationContract,
+  getPlayerCardDecision,
+  getClientFixtures,
+  buildWeeklyDigest,
+  buildAgentIdentityCard,
   getDualCommission,
   getPlayerTimeline,
   getStarPlan,
@@ -19,6 +24,7 @@ import {
   getMarketOffers,
   createNegotiation,
   getCollapseRisk,
+  getNegotiationSuccess,
   buildCounterTerms,
   applyNegotiationCounter,
   getCalendarData,
@@ -212,6 +218,126 @@ test("player trust derives loyalty and departure risk without new save fields", 
   }, "2026-07-01");
   assert.ok(expiring.trust < trust.trust);
   assert.equal(expiring.daysToExpiry, 9);
+});
+
+test("player card decision is null for non-clients and carries trust, risk and contract for clients", () => {
+  const save = createInitialSave();
+  // غير عميل: بلا قرار على البطاقة.
+  assert.equal(getPlayerCardDecision(save, PLAYER), null);
+  assert.equal(getActiveRepresentationContract(save, PLAYER.id), null);
+
+  // عميل بلا عقد نشط: قرار بلا عقد.
+  save.agency.clients = [PLAYER.id];
+  const noContract = getPlayerCardDecision(save, PLAYER);
+  assert.equal(noContract.hasContract, false);
+  assert.equal(noContract.contractId, null);
+  assert.equal(noContract.daysToExpiry, null);
+  assert.ok(["منخفض", "متوسط", "عالي"].includes(noContract.departureRisk));
+
+  // عميل بعقد نشط ينتهي خلال 9 أيام: أيام متبقية + عمولة + نوع.
+  save.agency.representation.contracts = [{
+    id: "contract-1",
+    playerId: PLAYER.id,
+    status: "active",
+    representationType: "exclusive",
+    commissionRate: 10,
+    relationshipScore: 30,
+    expiresOn: "2026-07-10",
+    renewals: []
+  }];
+  const withContract = getPlayerCardDecision(save, PLAYER);
+  assert.equal(withContract.contractId, "contract-1");
+  assert.equal(withContract.hasContract, true);
+  assert.equal(withContract.daysToExpiry, 9);
+  assert.equal(withContract.commissionRate, 10);
+  assert.equal(withContract.contractTypeLabel, "حصري");
+  assert.ok(withContract.trust < noContract.trust);
+
+  // عقد مؤرشف لا يُحسب.
+  save.agency.representation.contracts[0].status = "terminated";
+  assert.equal(getActiveRepresentationContract(save, PLAYER.id), null);
+});
+
+test("today shows client fixtures from their clubs and expiring contracts", () => {
+  const save = createInitialSave();
+  const firstFixture = (save.world.football.fixtures ?? [])
+    .find((fixture) => fixture.status === "scheduled");
+  assert.ok(firstFixture, "expected scheduled fixtures in the initial football state");
+  // عميل يلعب في نادي المباراة المضيف.
+  save.agency.clients = ["client-1"];
+  const players = [{ id: "client-1", name: "عميل الاختبار", clubId: firstFixture.homeClubId }];
+  const fixtures = getClientFixtures(save, players, 3);
+  assert.ok(fixtures.length >= 1);
+  assert.equal(fixtures[0].homeClubId, firstFixture.homeClubId);
+  assert.ok(fixtures[0].homeClubName.length > 0);
+  assert.ok(fixtures[0].awayClubName.length > 0);
+  // بلا عملاء: لا ماتشات عملاء.
+  assert.deepEqual(getClientFixtures(createInitialSave(), players, 3), []);
+
+  // عقد تمثيل ينتهي خلال 20 يومًا يظهر في «النهاردة».
+  const contractSave = createInitialSave();
+  contractSave.agency.clients = [PLAYER.id];
+  contractSave.agency.representation.contracts = [{
+    id: "contract-1", playerId: PLAYER.id, status: "active",
+    representationType: "exclusive", commissionRate: 10,
+    relationshipScore: 70, expiresOn: "2026-07-21", renewals: []
+  }];
+  const page = renderWakilToday(todayContext(contractSave, { players: [PLAYER] }));
+  assert.ok(page.textContent.includes("عقود بتخلص قريب"));
+  assert.ok(page.textContent.includes(PLAYER.name));
+  assert.ok(page.textContent.includes("ينتهي خلال 20 يوم"));
+});
+
+test("weekly digest diffs two saves and filters client results", () => {
+  const previous = createInitialSave();
+  const next = createInitialSave();
+  const homeClub = WORLD_DATABASE.clubs[0];
+  const awayClub = WORLD_DATABASE.clubs[1];
+  next.agency.balance = 105000;
+  next.agency.clients = ["client-1"];
+  next.world.inbox = [
+    { id: "m-old", eventId: "e-old", date: "2026-07-01", title: "قديمة", body: "", read: true },
+    { id: "m-new", eventId: "e-new", date: "2026-07-05", title: "جديدة مهمة", body: "", read: false }
+  ];
+  previous.world.inbox = [next.world.inbox[0]];
+  next.world.football.results = [{
+    id: "r-1", date: "2026-07-06", competitionName: "الدوري",
+    home: { clubId: homeClub.id, goals: 2 }, away: { clubId: awayClub.id, goals: 1 }
+  }];
+  const players = [{ id: "client-1", name: "عميل", clubId: homeClub.id }];
+  const digest = buildWeeklyDigest(previous, next, {
+    completedReports: [{ missionName: "بعثة مصر" }],
+    expiredOffers: [{ id: "o1" }],
+    expiredContracts: [],
+    playerIncomeCommissionEur: 1200
+  }, players);
+  assert.equal(digest.balanceDelta, 5000);
+  assert.equal(digest.commissionEur, 1200);
+  assert.equal(digest.newMessagesCount, 1);
+  assert.equal(digest.newMessages[0].title, "جديدة مهمة");
+  assert.equal(digest.reports.length, 1);
+  assert.equal(digest.expiredOffers.length, 1);
+  assert.equal(digest.clientResults.length, 1);
+  assert.equal(digest.clientResults[0].home, homeClub.nameAr);
+  assert.equal(digest.clientResults[0].homeGoals, 2);
+  assert.equal(digest.isQuiet, false);
+
+  // أسبوع بلا أي جديد: هادئ (حفظان متطابقان).
+  const quiet = buildWeeklyDigest(createInitialSave(), createInitialSave(), {}, []);
+  assert.equal(quiet.isQuiet, true);
+  assert.equal(quiet.balanceDelta, 0);
+});
+
+test("agent identity card summarizes level, reputation and staff skills", () => {
+  const save = createInitialSave();
+  const card = buildAgentIdentityCard(todayContext(save));
+  assert.ok(card.textContent.includes("وكالتك الجديدة"));
+  assert.ok(card.textContent.includes("محلية"));
+  assert.ok(card.textContent.includes("السمعة"));
+  assert.ok(card.textContent.includes("تفاوض"));
+  assert.ok(card.textContent.includes("كشافة"));
+  assert.ok(card.textContent.includes("قانون"));
+  assert.ok(card.textContent.includes("0 من 3 عملاء"));
 });
 
 test("dual commission keeps the stored transfer rate and derives a salary rate", () => {
@@ -454,6 +580,37 @@ test("career board lists clients by potential with star plan and trust", () => {
   assert.ok(["منخفض", "متوسط", "عالي"].includes(board[0].departureRisk));
 });
 
+test("season review returns one card per client with honors and best flag", () => {
+  const save = createInitialSave();
+  save.career.season = 2;
+  save.world.football.archives = [
+    { season: 1, competitionName: "الدوري", championName: "النادي أ" }
+  ];
+  const second = {
+    ...PLAYER,
+    id: "demo-second",
+    name: "لاعب ثانٍ",
+    potential: 90,
+    rating: 70,
+    honors: [{ season: 1, title: "هداف الدوري" }, { season: 2, title: "لقب حديث" }]
+  };
+  save.agency.clients = [PLAYER.id, second.id];
+  const review = getSeasonReview(save, [PLAYER, second]);
+  assert.equal(review.clients.length, 2);
+  // الأعلى إمكانيات أولًا (ترتيب لوحة المسيرة).
+  assert.equal(review.clients[0].playerId, second.id);
+  assert.equal(review.clients[0].honorsCount, 1);
+  assert.equal(review.clients[0].isBest, true);
+  // اللاعب الأساسي عنده لقب موسم 1 في بيانات الاختبار (honors).
+  assert.equal(review.clients[1].honorsCount, 1);
+  assert.equal(review.clients[1].isBest, false);
+  assert.equal(review.clients[0].starPlanTotal, 3);
+  assert.equal(review.bestClientId, second.id);
+  // بلا عملاء: مصفوفة فاضية مش null.
+  save.agency.clients = [];
+  assert.deepEqual(getSeasonReview(save, [PLAYER, second]).clients, []);
+});
+
 test("season review summarizes the previous season, or says it has not ended yet", () => {
   const save = createInitialSave();
   save.career.season = 1;
@@ -568,6 +725,46 @@ test("market, calendar, agency tabs and player story use the simpler v2 headings
   assert.ok(story.textContent.includes("Star Plan"));
 });
 
+test("negotiation success is one live number derived from the acceptance bounds", () => {
+  const base = {
+    type: "permanent", role: "تناوب", round: 1,
+    feeEur: 2500000, clubFeeEur: 2250000,
+    weeklyWageEur: 5000, clubWageEur: 5000,
+    useIntermediary: false
+  };
+  // شروط ضمن الحدود: 100% — مرجح جدًا.
+  const perfect = getNegotiationSuccess(base, 2500000);
+  assert.equal(perfect.score, 100);
+  assert.equal(perfect.levelLabel, "مرجح جدًا");
+  assert.equal(perfect.minFee, 2250000);
+
+  // قيمة أقل من الحد الأدنى (1,000,000 من 2,250,000): 67% — ممكن.
+  const lowFee = getNegotiationSuccess({ ...base, feeEur: 1000000 }, 2500000);
+  assert.equal(lowFee.score, 67);
+  assert.equal(lowFee.levelLabel, "ممكن");
+  assert.ok(lowFee.reasons.some((reason) => reason.includes("الحد الأدنى")));
+
+  // راتب ضعف موقف النادي: بوابة الراتب 0.5 → 80%.
+  const highWage = getNegotiationSuccess({ ...base, weeklyWageEur: 10000 }, 2500000);
+  assert.equal(highWage.score, 80);
+
+  // دور أساسي −10، والجولة الثانية −5، والوسيط +10.
+  assert.equal(getNegotiationSuccess({ ...base, role: "أساسي" }, 2500000).score, 90);
+  assert.equal(getNegotiationSuccess({ ...base, round: 2 }, 2500000).score, 95);
+  assert.equal(getNegotiationSuccess({ ...base, useIntermediary: true }, 2500000).score, 100);
+
+  // إعارة: الحد الأدنى 1.5% من القيمة السوقية.
+  const loan = getNegotiationSuccess(
+    { ...base, type: "loan", feeEur: 37500, clubFeeEur: 37500 }, 2500000);
+  assert.equal(loan.minFee, 37500);
+  assert.equal(loan.score, 100);
+
+  // بلا قيمة سوقية معلومة: لا حد أدنى، والنسبة من الراتب فقط.
+  const unknown = getNegotiationSuccess(base, 0);
+  assert.equal(unknown.minFee, 0);
+  assert.equal(unknown.score, 100);
+});
+
 test("negotiation modal keeps every action with the v2 wording", () => {
   let captured = null;
   const offer = {
@@ -586,6 +783,13 @@ test("negotiation modal keeps every action with the v2 wording", () => {
   assert.ok(captured.text.includes("عارض بشروطي"));
   assert.ok(captured.text.includes("امشي من المفاوضات"));
   assert.ok(captured.text.includes("بند بيع مستقبلي:"));
+  // نسبة النجاح الحية (النمط #5): قيمة 1,000,000 من حد أدنى
+  // 2,250,000 ورا��ب مساوٍ لموقف النادي → 67% «ممكن»، مع معاينة
+  // الرد المضاد المتوقع قبل الإرسال (النمط #10).
+  assert.ok(captured.text.includes("فرصة قبول العرض: 67% — ممكن"));
+  assert.ok(captured.text.includes("هيرد بمضاد بحد أدنى"));
+  // زر المعارضة معطّل مع السبب لأن العرض لم يرد عليه النادي بعد.
+  assert.ok(captured.text.includes("استنى رد النادي الأول"));
 });
 
 test("transfer room migrates once from the legacy key into the save (v9 safe)", () => {
