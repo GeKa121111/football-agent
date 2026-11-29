@@ -13,6 +13,7 @@ import {
   skinShadow,
   skinDeepShadow,
   skinOutline,
+  shadeColor,
   hairLight,
   lipColor,
   hairlineRecession,
@@ -26,34 +27,35 @@ function addEye(athlete, x, profile) {
   const soft = profile.age !== null && profile.age < 21;
   const ry = (EYE_SHAPE_RY[profile.eyeShape] ?? EYE_SHAPE_RY.normal) * (soft ? 1.1 : 1);
   // جفن علوي — خط يحدد العين بدل عيون الدمى البلاستيكية في v1.
+  // تلميع v2: العين أضيق (rx ‏8.5 بدل 10) بعد ملاحظة أن العيون واسعة قليلًا.
   svgEl("path", athlete, {
-    d: `M ${x - 11} ${G.eyeY - 4} Q ${x} ${G.eyeY - 11} ${x + 11} ${G.eyeY - 4}`,
+    d: `M ${x - 9.5} ${G.eyeY - 4} Q ${x} ${G.eyeY - 10} ${x + 9.5} ${G.eyeY - 4}`,
     fill: "none",
     stroke: skinDeepShadow(profile.skin),
     "stroke-width": 2.5,
     "stroke-linecap": "round"
   });
   svgEl("ellipse", athlete, {
-    cx: x, cy: G.eyeY + 1, rx: 10, ry,
+    cx: x, cy: G.eyeY + 1, rx: 8.5, ry,
     fill: "#f7efe4"
   });
   svgEl("circle", athlete, {
-    cx: x + 0.7, cy: G.eyeY + 1, r: 4.3,
+    cx: x + 0.7, cy: G.eyeY + 1, r: 3.8,
     fill: profile.eyeColor,
     stroke: skinDeepShadow(profile.eyeColor),
     "stroke-width": 1
   });
   svgEl("circle", athlete, {
-    cx: x + 1.5, cy: G.eyeY, r: 2,
+    cx: x + 1.5, cy: G.eyeY, r: 1.8,
     fill: "#17151a"
   });
   svgEl("circle", athlete, {
-    cx: x - 1, cy: G.eyeY - 1.5, r: 1.2,
+    cx: x - 1, cy: G.eyeY - 1.5, r: 1.1,
     fill: "#ffffff", opacity: 0.9
   });
   // خط الرموش السفلي الخفيف — يغلق شكل العين.
   svgEl("path", athlete, {
-    d: `M ${x - 8} ${G.eyeY + 5} Q ${x} ${G.eyeY + 8} ${x + 8} ${G.eyeY + 5}`,
+    d: `M ${x - 7} ${G.eyeY + 5} Q ${x} ${G.eyeY + 7} ${x + 7} ${G.eyeY + 5}`,
     fill: "none",
     stroke: skinShadow(profile.skin),
     "stroke-width": 1.4,
@@ -288,8 +290,11 @@ export function addShirt(athlete, profile, uid) {
       });
     });
   } else if (profile.kitPattern === "sash") {
+    // تلميع v2: الوشاح كان قطريًا حادًا (~45°) فيعبر منطقة الرقم
+    // (x ‏105-135، y ‏253-272) فيتداخل معه؛ صار مائلًا بلطف (~26°)
+    // فيمر فوق الرقم بفارق ~20px ولا يلمسه أبدًا.
     svgEl("path", details, {
-      d: "M52 192 L82 186 L192 299 L158 306 Z",
+      d: "M52 192 L84 185 L198 240 L166 247 Z",
       fill: profile.kitLight,
       opacity: 0.9
     });
@@ -364,11 +369,16 @@ export function addShirt(athlete, profile, uid) {
     fill: profile.kit
   });
   svgEl("circle", badge, { cx: 160, cy: 223, r: 2, fill: "#ffffff", opacity: 0.9 });
+  // تلميع v2: الرقم بإطار داكن (paint-order: stroke) فيبقى مقروءًا فوق
+  // أي نمط (خطوط/وشاح/شيفرون) بدل أن يضيع الأبيض على الفاتح.
   svgEl("text", athlete, {
     x: 120, y: 272,
     "text-anchor": "middle",
     fill: "#ffffff",
     "fill-opacity": 0.9,
+    stroke: shadeColor(profile.kit, -0.5),
+    "stroke-width": 4,
+    "paint-order": "stroke",
     "font-size": G.shirtNumberFontSize,
     "font-family": "Arial, sans-serif",
     "font-weight": 900
