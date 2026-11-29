@@ -116,7 +116,8 @@
 ## النشر
 
 - الفرع: `rebuild/nav-clients-2026-11-29`
-- PR: (يُملأ بعد الإنشاء)
+- PR: [#82](https://github.com/GeKa121111/football-agent/pull/82)
+  (الرأس `806cde7` بعد إصلاح تسمية اختبار live smoke القديمة)
 - الدمج: squash في main (بلا merge commit — Require linear history)
 - الموقع الحي بعد الدمج: https://geka121111.github.io/football-agent/
   (باندل جديد)
