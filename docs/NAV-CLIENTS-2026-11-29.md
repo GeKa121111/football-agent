@@ -121,3 +121,23 @@
 - الدمج: squash في main (بلا merge commit — Require linear history)
 - الموقع الحي بعد الدمج: https://geka121111.github.io/football-agent/
   (باندل جديد)
+
+## إصلاح فشل CI على WebKit (بعد فتح PR #82)
+
+- فشل `validate` مرتين على نفس الكود، والخطوة الفاشلة `test:e2e`:
+  `tests/e2e/nav-clients.spec.js:118` (الشريط يبقى مثبّتًا — `scrollY`
+  يثبت على 94 بدل 0) و`tests/e2e/wakil-a11y.spec.js:197` (الحالة لا
+  تُنقل باللون وحده) — كلاهما على WebKit فقط.
+- السبب: في `navigate()` التركيز على `.main-stage` كان يمرّر الصفحة
+  في WebKit بعد `scrollTo(0,0)` لأن تمرير التركيز مؤجَّل هناك؛
+  الإصلاح في `src/app.js:5531`: `focus({ preventScroll: true })`
+  (بج منتج حقيقي على Safari أيضًا — الشاشة الجديدة قد تتفتح منزاحة
+  94px). والاختبار الثاني صُلّب بـ `scrollIntoViewIfNeeded()` قبل
+  النقر على «ملف اللاعب» (flake حمل CI).
+- تنبيه: اختبارات Playwright تعمل على `vite preview` من `dist/`،
+  فلازم `npm run build` قبل أي تشغيل `npx playwright test` محلي —
+  تشغيل بلا بناء يختبر باندلًا قديمًا.
+- التحقق بعد الإصلاح: WebKit ‏13/13 للملفين، `npm test` ‏432/0،
+  ‏`check` 95 ملفًا، المجموعة الكاملة 192 نجحت و29 متخطاة (اختبار
+  معرض البورتريهات على WebKit فشل مرة واحدة عابرًا لسباق لقطة
+  شاشة ونجح في الإعادة 2/2).

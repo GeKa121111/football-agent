@@ -5528,7 +5528,7 @@ export function mountApp(root) {
       root.append(node("div", "toast-message", state.toastMessage));
     }
     if (focusMain) {
-      root.querySelector(".main-stage")?.focus();
+      root.querySelector(".main-stage")?.focus({ preventScroll: true });
     }
   }
 
