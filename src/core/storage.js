@@ -576,3 +576,30 @@ export function deleteSave(storage) {
   }
   target.removeItem(STORAGE_KEY);
 }
+
+// مفاتيح تخص الحفظ الحالي وحده، وليست تفضيلات عامة كالثيم والصوت —
+// تُمسح كلها عند بدء وكالة جديدة. المفتاحان الأخيران معرّفان أصلًا في
+// src/ui/tutorial.js (علامة إنجاز الترحيب) وsrc/ui/wakil-screens.js
+// (TransferRoom القديم قبل ترحيله إلى داخل الحفظ)؛ القيم مكررة هنا
+// عمدًا حتى تبقى عملية المسح في طبقة التخزين وحدها.
+export const PER_SAVE_KEYS = Object.freeze([
+  STORAGE_KEY,
+  WATCHLIST_KEY,
+  "football-agent.transfer-room",
+  "football-agent.tutorial.done"
+]);
+
+/**
+ * يمسح الحفظ الحالي وكل بياناته المرتبطة، ويكتب حفظ بداية جديدًا (v9)
+ * بلا عملاء — كأن اللعبة تُفتح لأول مرة. خانات النسخ الاحتياطي ونسخة
+ * الأمان قبل الاستيراد والتفضيلات العامة (الثيم والصوت وواجهة وكيل)
+ * تُحفَظ كما هي؛ فهي ليست جزءًا من الحفظ الحالي.
+ */
+export function startNewAgency(storage, now = new Date().toISOString()) {
+  const target = resolveStorage(storage);
+  if (typeof target.removeItem !== "function") {
+    throw new Error("عملية حذف الحفظ غير مدعومة.");
+  }
+  for (const key of PER_SAVE_KEYS) target.removeItem(key);
+  return writeSave(createInitialSave(now), storage, now);
+}

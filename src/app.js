@@ -3,7 +3,8 @@ import {
   readSave,
   writeSave,
   readWatchlist,
-  writeWatchlist
+  writeWatchlist,
+  startNewAgency
 } from "./core/storage.js";
 import { WORLD_DATABASE, getWorldPlayerProfiles, getWorldSummary } from "./data/world-database.js";
 import { buildCompetitionGroups } from "./data/competition-rules.js";
@@ -279,6 +280,7 @@ import {
   markViewVisited,
   buildContextHintCard
 } from "./ui/contextual-help.js";
+import { openNewAgencyDialog } from "./ui/new-agency.js";
 
 let modalSequence = 0;
 
@@ -564,6 +566,17 @@ function homeTile(context, icon, title, subtitle, tone, destination) {
 // عبر context.completeTask. البريد لا يظهر هنا إطلاقًا — يُفتح بزر
 // «البريد» في شاشة «اليوم» (context.openInbox). سجل الأحداث يبقى
 // متاحًا من زر «السجل» الصغير في رأس البطاقة.
+// قسم «ابدأ وكالة جديدة» في أسفل شاشة «النهاردة» — مشترك بين واجهة
+// وكيل (renderWakilToday) والواجهة القديمة (renderDashboard).
+function buildNewAgencySection(context) {
+  const section = node("section", "dashboard-new-agency");
+  section.append(
+    node("p", "", "عايز تبدأ من الأول؟ بدء وكالة جديدة يمسح الحفظ الحالي نهائيًا — بعد تأكيد صريح، ومع فرصة لتنزيل نسخة احتياطية أولًا."),
+    actionButton("ابدأ وكالة جديدة", "new-agency-button", context.openNewAgency)
+  );
+  return section;
+}
+
 function renderTodayTasksCard(context) {
   const card = node("section", "surface-card today-tasks-card");
   const tasks = (context.save.world.tasks ?? [])
@@ -734,13 +747,16 @@ function renderDashboard(context) {
   });
   prospectSection.append(prospectHeading, prospects);
 
+  const newAgencySection = buildNewAgencySection(context);
+
   page.append(
     intro,
     overview,
     journey,
     quickSection,
     prospectSection,
-    renderTodayTasksCard(context)
+    renderTodayTasksCard(context),
+    newAgencySection
   );
   return page;
 }
@@ -3148,7 +3164,12 @@ function renderAgency(context) {
     node("h2", "", agency.name),
     node("p", "", "وكالة مستقلة · إدارة التمثيل والعلاقات")
   );
-  overview.append(monogram, summary, actionButton("حفظ التقدم", "button-primary", context.saveCareer));
+  overview.append(
+    monogram,
+    summary,
+    actionButton("حفظ التقدم", "button-primary", context.saveCareer),
+    actionButton("ابدأ وكالة جديدة", "new-agency-button", context.openNewAgency)
+  );
 
   const cards = node("div", "metrics-grid agency-metrics");
   cards.append(
@@ -4709,6 +4730,25 @@ export function mountApp(root) {
     }
   }
 
+  // «ابدأ وكالة جديدة»: المودال يطلب تأكيدًا صريحًا؛ عند التأكيد يُمسح
+  // الحفظ الحالي ويُكتب حفظ بداية جديد، ثم تُعاد الصفحة فيظهر مودال
+  // الترحيب من جديد (علامة إنجازه تُمسح مع الحفظ). لا يمر عبر
+  // saveCareer/canWrite عمدًا — فهو أيضًا مخرج لحفظ تالف لا يُكتب.
+  function openNewAgency() {
+    openNewAgencyDialog({
+      save: state.save,
+      onConfirm: () => {
+        try {
+          startNewAgency();
+        } catch (error) {
+          toast("تعذر بدء وكالة جديدة: " + error.message);
+          return;
+        }
+        location.reload();
+      }
+    });
+  }
+
   function advanceDay() {
     if (!state.canWrite) {
       toast(loaded.status === "unsupported"
@@ -5494,6 +5534,7 @@ export function mountApp(root) {
       openSeasonCalendar,
       upcomingEvents: getUpcomingCareerEvents(state.save.world.currentDate, state.save.career.season, 365),
       saveCareer,
+      openNewAgency,
       advanceDay,
       advanceWeek,
       setTrainingPlan,
@@ -5636,7 +5677,7 @@ export function mountApp(root) {
         // «اليوم» + بطاقة المهام الصغيرة تحته (v2 — بلا قسم عمليات
         // المسيرة القديم؛ البريد بزر «البريد» في شاشة «اليوم» نفسها).
         const page = renderWakilToday(context);
-        page.append(renderTodayTasksCard(context));
+        page.append(renderTodayTasksCard(context), buildNewAgencySection(context));
         return page;
       },
       players: renderPlayers,
