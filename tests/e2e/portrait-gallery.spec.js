@@ -101,5 +101,7 @@ test("gallery portraits stay readable on a phone viewport", async ({ page }) => 
   await expect(page.locator("#grid-flat .player-portrait").first()).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
-  await page.locator("#grid-flat").screenshot({ path: join(previewDir, "portrait-sheet-mobile.png") });
+  // لقطة نافذة العرض فقط: لقطة العنصر الكامل تفشل في Firefox لأن شبكة
+  // الـ 48 وجهًا في عمود واحد أطول من حد اللقطة (32767px).
+  await page.screenshot({ path: join(previewDir, "portrait-sheet-mobile.png") });
 });

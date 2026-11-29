@@ -98,6 +98,9 @@ test.describe("Desktop experience", () => {
   });
 
   test("keeps all six workspaces within every supported viewport width", async ({ page }) => {
+    // 28 تنقّلًا كاملًا (7 شاشات × 4 عروض)؛ في Firefox تحت حمل متوازٍ
+    // يقترب زمنها من 60 ثانية — المهلة الافتراضية لا تكفي.
+    test.setTimeout(120_000);
     await page.goto("/");
     const viewports = [
       { width: 320, height: 800 },
