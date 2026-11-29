@@ -44,9 +44,119 @@ import {
   getStarPlanSummary,
   getCareerBoard,
   getSeasonReview,
+  renderWakilToday,
+  renderWakilMarket,
+  renderWakilCalendar,
+  renderWakilAgencyTabs,
+  buildPlayerStorySection,
+  openWakilNegotiation,
   TRANSFER_ROOM_KEY,
   WAKIL_NEGOTIATION_MAX_ROUNDS
 } from "../src/ui/wakil-screens.js";
+
+// شاشات العرض تحتاج DOM، ولا يوجد jsdom في المشروع — shim صغير يكفي
+// لما تستخدمه دوال العرض (إنشاء عناصر، إلحاق، كلاسات، نص، استعلام بالكلاس).
+class FakeElement {
+  constructor(tag) {
+    this.tagName = String(tag).toUpperCase();
+    this.children = [];
+    this.parentNode = null;
+    this.style = {};
+    this.dataset = {};
+    this._class = "";
+    this._text = "";
+    this._attrs = new Map();
+    this.hidden = false;
+    this.value = "";
+    this.classList = {
+      add: (...names) => {
+        const set = new Set(this._class.split(/\s+/).filter(Boolean));
+        names.forEach((name) => set.add(name));
+        this._class = [...set].join(" ");
+      },
+      remove: (...names) => {
+        const set = new Set(this._class.split(/\s+/).filter(Boolean));
+        names.forEach((name) => set.delete(name));
+        this._class = [...set].join(" ");
+      },
+      toggle: (name, force) => {
+        const set = new Set(this._class.split(/\s+/).filter(Boolean));
+        const next = force === undefined ? !set.has(name) : Boolean(force);
+        if (next) set.add(name);
+        else set.delete(name);
+        this._class = [...set].join(" ");
+        return next;
+      },
+      contains: (name) => this._class.split(/\s+/).includes(name)
+    };
+  }
+
+  get className() { return this._class; }
+  set className(value) { this._class = String(value ?? ""); }
+  get textContent() {
+    return this._text + this.children.map((child) => child.textContent ?? "").join("");
+  }
+  set textContent(value) { this._text = value === null || value === undefined ? "" : String(value); }
+  append(...nodes) {
+    for (const child of nodes) this.appendChild(child);
+  }
+  appendChild(child) {
+    child.parentNode = this;
+    this.children.push(child);
+    return child;
+  }
+  replaceChildren(...nodes) {
+    this.children.forEach((child) => { child.parentNode = null; });
+    this.children = [];
+    this.append(...nodes);
+  }
+  insertBefore(child, reference) {
+    const index = reference ? this.children.indexOf(reference) : -1;
+    if (index >= 0) this.children.splice(index, 0, child);
+    else this.children.push(child);
+    child.parentNode = this;
+    return child;
+  }
+  setAttribute(name, value) { this._attrs.set(name, String(value)); }
+  getAttribute(name) { return this._attrs.get(name) ?? null; }
+  addEventListener() {}
+  querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
+  querySelectorAll(selector) {
+    const found = [];
+    const walk = (element) => {
+      for (const child of element.children) {
+        if (matchesSelector(child, selector)) found.push(child);
+        walk(child);
+      }
+    };
+    walk(this);
+    return found;
+  }
+}
+
+function matchesSelector(element, selector) {
+  if (selector.startsWith(".")) return element.className.split(/\s+/).includes(selector.slice(1));
+  return element.tagName.toLowerCase() === selector.toLowerCase();
+}
+
+globalThis.document = { createElement: (tag) => new FakeElement(tag) };
+
+function todayContext(save, overrides = {}) {
+  return {
+    save,
+    players: [],
+    upcomingEvents: [],
+    navigate: () => {},
+    openInbox: () => {},
+    advanceDay: () => {},
+    advanceWeek: () => {},
+    completeTask: () => {},
+    openPlayer: () => {},
+    toast: () => {},
+    openModal: () => {},
+    ...overrides
+  };
+}
 
 const PLAYER = {
   id: "demo-yassin-adel",
@@ -362,6 +472,120 @@ test("season review summarizes the previous season, or says it has not ended yet
   assert.equal(review.archives[0].championName, "النادي أ");
   assert.equal(review.bestClientName, PLAYER.name);
   assert.equal(review.goalsTotal, 3);
+});
+
+test("today v2 renders the frozen sections in order for a new player", () => {
+  const save = createInitialSave();
+  save.world.tasks = [];
+  const page = renderWakilToday(todayContext(save));
+  const sections = page.children.map((child) => child.className);
+  assert.deepEqual(sections, [
+    "dashboard-intro wakil-today-intro",
+    "v2-next-step dashboard-journey-card",
+    "v2-onboarding",
+    "wakil-decisions",
+    "wakil-matches",
+    "v2-today-stats wakil-today-stats"
+  ]);
+  // الهيدر الصغير: تحية + اسم الوكالة بخطافه القديم + الرصيد والعملاء.
+  assert.ok(page.querySelector(".dashboard-heading"));
+  assert.equal(page.querySelector(".agent-name").textContent, "وكالتك الجديدة");
+  assert.ok(page.textContent.includes("0 عملاء"));
+  // بطاقة «اعمل إيه دلوقتي» هي buildJourneyCard كما هي (جذرها يحمل
+  // كلاس .v2-next-step، والمحدد المركب غير مدعوم في DOM الاختبار الخفيف).
+  assert.ok(page.querySelector(".dashboard-journey-card"));
+  assert.ok(page.querySelector(".v2-next-step"));
+  // لاعب جديد بلا قرارات: خطوة إرشاد بدل «يوم هادي».
+  const decisions = page.querySelector(".wakil-decisions");
+  assert.ok(decisions.querySelector(".v2-guidance-step"));
+  assert.ok(decisions.textContent.includes("ابعت أول كشاف"));
+  assert.ok(!page.textContent.includes("يوم هادي"));
+  // الأقسام المحذوفة في v2 لا تظهر إطلاقًا.
+  for (const removed of [".wakil-finance-summary", ".wakil-star-client", ".wakil-week-goal", ".dashboard-quick-action"]) {
+    assert.equal(page.querySelector(removed), null, removed + " must be gone in v2");
+  }
+  for (const phrase of ["ملخص مالي", "نجم الأسبوع", "هدف الأسبوع", "اختصارات العمل", "وكالتك لسه فاضية"]) {
+    assert.ok(!page.textContent.includes(phrase), phrase + " must be gone in v2");
+  }
+  // سطر الإحصاءات الصغير آخر قسم.
+  assert.ok(page.querySelector(".v2-today-stats").textContent.includes("رسائل غير مقروءة"));
+});
+
+test("today caps decisions at three and keeps the calm-day state for returning players", () => {
+  const save = createInitialSave();
+  save.agency.clients = [PLAYER.id];
+  save.world.tasks = [1, 2, 3, 4, 5].map((index) => ({
+    id: "t" + index, status: "open", title: "مهمة " + index, description: "", dueDate: "2026-07-0" + index
+  }));
+  const busy = renderWakilToday(todayContext(save, { players: [PLAYER] }));
+  assert.equal(busy.querySelectorAll(".wakil-decision-row").length, 3);
+  assert.ok(busy.textContent.includes("قرارات معلقة"));
+
+  const calmSave = createInitialSave();
+  // عميل مسجل لكن ملفه مش في قائمة اللاعبين المعروضة → بلا قرارات،
+  // واللاعب مش جديد (عنده عميل) → حالة «يوم هادي».
+  calmSave.agency.clients = ["client-not-in-list"];
+  calmSave.world.tasks = [];
+  const calm = renderWakilToday(todayContext(calmSave, { players: [PLAYER] }));
+  assert.equal(calm.querySelector(".v2-guidance-step"), null);
+  assert.ok(calm.textContent.includes("يوم هادي"));
+});
+
+test("today shows client matches for the next two days", () => {
+  const page = renderWakilToday(todayContext(createInitialSave(), {
+    upcomingEvents: [
+      { title: "الأهلي × الزمالك", description: "دوري", date: "2026-07-02", daysUntil: 1 },
+      { title: "مباراة بعيدة", description: "", date: "2026-07-20", daysUntil: 19 }
+    ]
+  }));
+  assert.equal(page.querySelectorAll(".wakil-match-row").length, 1);
+  assert.ok(page.textContent.includes("الأهلي × الزمالك"));
+});
+
+test("market, calendar, agency tabs and player story use the simpler v2 headings", () => {
+  const save = createInitialSave();
+  save.world.transfers = { freeAgents: [], offers: [] };
+  const market = renderWakilMarket(todayContext(save, { transferState: save.world.transfers }));
+  assert.equal(market.querySelector("h1").textContent, "انقل عميلك");
+  assert.ok(market.textContent.includes("مواهب حرة (0)"));
+  assert.ok(market.textContent.includes("عروض عملائي (0)"));
+  assert.ok(market.textContent.includes("اعرض عميلك على الأندية"));
+
+  const calendar = renderWakilCalendar(todayContext(save));
+  assert.equal(calendar.querySelector("h1").textContent, "مواعيدي وعقودي");
+  assert.ok(calendar.textContent.includes("عقودي بتخلص إمتى"));
+  assert.ok(calendar.textContent.includes("المواسم اللي فاتت"));
+
+  const agencyTabs = renderWakilAgencyTabs(todayContext(save));
+  assert.ok(agencyTabs.textContent.includes("وكالتي وعملائي"));
+  for (const label of ["فلوسي", "فريقي", "مكتبي", "عملائي"]) {
+    assert.ok(agencyTabs.textContent.includes(label), "agency tab " + label);
+  }
+
+  const story = buildPlayerStorySection(PLAYER, save, {});
+  assert.ok(story.textContent.includes("قصة العميل"));
+  assert.ok(story.textContent.includes("الماتش الجاي"));
+  assert.ok(story.textContent.includes("Star Plan"));
+});
+
+test("negotiation modal keeps every action with the v2 wording", () => {
+  let captured = null;
+  const offer = {
+    id: "o1", playerId: PLAYER.id, playerName: PLAYER.name, toClubName: "نادي الهلال",
+    type: "permanent", status: "pending", round: 1,
+    terms: { feeEur: 1000000, weeklyWageEur: 5000, contractYears: 3 }
+  };
+  const context = todayContext(createInitialSave(), {
+    players: [PLAYER],
+    openModal: (title, nodes) => { captured = { title, text: nodes.map((item) => item.textContent).join(" ") }; }
+  });
+  openWakilNegotiation(context, offer);
+  assert.ok(captured.title.includes(PLAYER.name));
+  assert.ok(captured.text.includes("دور وقت اللعب"));
+  assert.ok(captured.text.includes("محاكاة رد النادي"));
+  assert.ok(captured.text.includes("عارض بشروطي"));
+  assert.ok(captured.text.includes("امشي من المفاوضات"));
+  assert.ok(captured.text.includes("بند بيع مستقبلي:"));
 });
 
 test("transfer room migrates once from the legacy key into the save (v9 safe)", () => {

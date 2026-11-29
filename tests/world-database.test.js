@@ -159,8 +159,8 @@ test("all portrait asset identities are unique and tied to stable player IDs", (
   assert.equal(new Set(portraits).size, portraits.length);
   for (const player of WORLD_DATABASE.players) {
     assert.equal(player.portraitAssetId, "portrait-" + player.id);
-    assert.equal(player.portraitVersion, 1);
-    assert.equal(player.portraitStyle, "illustrated-pro");
+    assert.equal(player.portraitVersion, 2);
+    assert.equal(player.portraitStyle, "flat");
     assert.ok(Number.isInteger(player.portraitSeed));
   }
 });

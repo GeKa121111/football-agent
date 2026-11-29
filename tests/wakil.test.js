@@ -67,14 +67,14 @@ test("portrait seed is deterministic per player id", () => {
   assert.equal(getPortraitProfile({ id: "player-1", portraitSeed: 42 }).portraitSeed, 42);
 });
 
-test("wakil theme defaults to auto and rejects invalid values", () => {
+test("wakil theme defaults to light and rejects invalid values", () => {
   const storage = mem();
-  assert.equal(getWakilTheme(storage), "auto");
+  assert.equal(getWakilTheme(storage), "light");
   setWakilTheme("dark", storage);
   assert.equal(getWakilTheme(storage), "dark");
   setWakilTheme("nonsense", storage);
-  assert.equal(getWakilTheme(storage), "auto");
-  assert.equal(storage.getItem(WAKIL_THEME_KEY), "auto");
+  assert.equal(getWakilTheme(storage), "light");
+  assert.equal(storage.getItem(WAKIL_THEME_KEY), "light");
 });
 
 test("wakil theme resolves auto from the system preference", () => {
@@ -135,6 +135,8 @@ test("watchSystemTheme follows system changes only while the theme is auto", () 
     } }
   };
   const storage = mem();
+  // الافتراضي صار فاتحًا (v2)؛ هذا الاختبار يغطي وضع auto صراحةً.
+  setWakilTheme("auto", storage);
   const off = watchSystemTheme(storage, doc);
   assert.equal(typeof off, "function");
   // النظام يتحول للداكن والثيم auto → يطبَّق الداكن.

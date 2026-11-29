@@ -74,7 +74,7 @@ test("desktop and mobile navigation expose seven named routes and one active rou
     const active = nav.children.filter((button) => button.attributes["aria-current"] === "page");
     assert.equal(active.length, 1);
     assert.equal(active[0].dataset.view, "scouting");
-    assert.equal(active[0].attributes["aria-label"], "الكشافون");
+    assert.equal(active[0].attributes["aria-label"], "ابعت كشاف");
     assert.deepEqual(
       nav.children.map((button) => button.dataset.view),
       ["dashboard", "players", "scouting", "football", "market", "agency", "calendar"]
@@ -85,6 +85,13 @@ test("desktop and mobile navigation expose seven named routes and one active rou
   assert.equal(mobile.attributes["aria-label"], "التنقل الرئيسي على الهاتف");
   assert.equal(byClass(shell, "rebuild-nav-icon").attributes["aria-hidden"], "true");
   assert.equal(byClass(shell, "mobile-nav-icon").attributes["aria-hidden"], "true");
+});
+
+test("header is a single compact brand without the English subtitle", () => {
+  const shell = buildShell();
+  const brandName = byClass(shell, "brand-name");
+  assert.equal(brandName.textContent, "وَكِيل");
+  assert.equal(byClass(shell, "rebuild-brand-subtitle"), undefined);
 });
 
 test("unknown views safely fall back to the dashboard route", () => {

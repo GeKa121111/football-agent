@@ -243,6 +243,7 @@ function getCurrentWorldPlayers(save) {
 
 import { NAV_ITEMS } from "./ui/layout/navigation.js";
 import { createAppShell } from "./ui/layout/app-shell.js";
+import { buildJourneyCard } from "./ui/journey-card.js";
 import { node, actionButton } from "./ui/dom.js";
 import { formatMoney, formatEuroMoney, formatHomeNumber } from "./ui/format.js";
 import { attachDialogBehavior } from "./ui/dialog.js";
@@ -441,130 +442,46 @@ function homeTile(context, icon, title, subtitle, tone, destination) {
 }
 
 
-function renderCareerOperations(context) {
-  const section = node("section", "career-operations");
-  const tasksPanel = node("section", "career-operations-panel");
-  const openTasks = context.save.world.tasks
+// بطاقة «مهامك» الصغيرة في «النهاردة» (v2 — DESIGN.md): تحل محل قسم
+// عمليات المسيرة القديم الكامل. 3 مهام كحد أقصى، وزر إنجاز لكل مهمة
+// عبر context.completeTask. البريد لا يظهر هنا إطلاقًا — يُفتح بزر
+// «البريد» في شاشة «اليوم» (context.openInbox). سجل الأحداث يبقى
+// متاحًا من زر «السجل» الصغير في رأس البطاقة.
+function renderTodayTasksCard(context) {
+  const card = node("section", "surface-card today-tasks-card");
+  const tasks = (context.save.world.tasks ?? [])
     .filter((task) => task.status === "open" || task.status === "overdue")
     .sort((a, b) => {
       if (a.status !== b.status) return a.status === "overdue" ? -1 : 1;
-      return a.dueDate.localeCompare(b.dueDate);
+      return String(a.dueDate ?? "").localeCompare(String(b.dueDate ?? ""));
     });
-  const overdueCount = openTasks.filter((task) => task.status === "overdue").length;
-  const tasksHeading = node("div", "career-operations-heading");
-  tasksHeading.append(
-    node("h2", "", "مهام الوكالة"),
-    node("span", "career-count", formatHomeNumber(openTasks.length - overdueCount) + " معلقة · " + formatHomeNumber(overdueCount) + " متأخرة"),
+  const heading = node("div", "career-operations-heading");
+  heading.append(
+    node("h2", "", "مهامك"),
+    node("span", "career-count", formatHomeNumber(tasks.length) + " معلقة"),
+    actionButton("السجل", "career-history-button", context.openEventHistory),
     actionButton("سجل المهام", "career-history-button", context.openTaskHistory)
   );
-  tasksPanel.append(tasksHeading);
+  card.append(heading);
 
-  if (openTasks.length === 0) {
-    tasksPanel.append(node("p", "career-activity-empty", "مفيش مهام معلقة حاليًا. هتظهر مهام جديدة مع بداية الأسابيع والمواسم."));
-  } else {
-    const taskList = node("div", "career-task-list");
-    openTasks.slice(0, 4).forEach((task) => {
-      const row = node("article", task.status === "overdue" ? "career-task-row is-overdue" : "career-task-row");
-      const copy = node("div", "career-activity-copy");
-      copy.append(
-        node("strong", "", task.title),
-        node("span", "", task.description),
-        node("small", "", task.status === "overdue" ? "متأخرة منذ: " + formatHomeDate(task.overdueDate) : "موعد التسليم: " + formatHomeDate(task.dueDate))
-      );
-      row.append(copy, actionButton("إنجاز", "task-complete-button", () => context.completeTask(task.id)));
-      taskList.append(row);
-    });
-    tasksPanel.append(taskList);
+  if (tasks.length === 0) {
+    card.append(node("p", "today-tasks-empty", "مفيش مهام معلقة حاليًا."));
+    return card;
   }
-
-  const inboxPanel = node("section", "career-operations-panel");
-  const messages = [...context.save.world.inbox].slice(-4).reverse();
-  const unread = context.save.world.inbox.filter((message) => !message.read).length;
-  const inboxHeading = node("div", "career-operations-heading");
-  inboxHeading.append(
-    node("h2", "", "صندوق الوارد"),
-    node("span", "career-count", formatHomeNumber(unread) + " غير مقروءة"),
-    actionButton("عرض كل الرسائل", "inbox-archive-button", context.openInbox)
-  );
-  inboxPanel.append(inboxHeading);
-
-  if (messages.length === 0) {
-    inboxPanel.append(node("p", "career-activity-empty", "لسه مفيش رسائل. الإحاطات والتقارير هتوصلك مع تقدم التقويم."));
-  } else {
-    const messageList = node("div", "career-message-list");
-    messages.forEach((message) => {
-      const row = node("article", message.read ? "career-message-row is-read" : "career-message-row is-unread");
-      const copy = node("div", "career-activity-copy");
-      copy.append(
-        node("strong", "", message.title),
-        node("span", "", message.body),
-        node("small", "", formatHomeDate(message.date))
-      );
-      row.append(copy);
-      if (!message.read) {
-        row.append(actionButton("مقروءة", "message-read-button", () => context.markMessageRead(message.id)));
-      } else {
-        row.append(node("span", "message-read-state", "تمت القراءة"));
-      }
-      messageList.append(row);
-    });
-    inboxPanel.append(messageList);
-  }
-
-  const historyPanel = node("section", "career-operations-panel career-history-panel");
-  const historyHeading = node("div", "career-operations-heading");
-  historyHeading.append(
-    node("h2", "", "سجل الأحداث"),
-    actionButton("عرض السجل الكامل", "career-history-button", context.openEventHistory)
-  );
-  historyPanel.append(historyHeading);
-  const recentEvents = [...context.save.world.events].slice(-5).reverse();
-  if (recentEvents.length === 0) {
-    historyPanel.append(node("p", "career-activity-empty", "لسه مفيش أحداث مسجلة. هتظهر هنا الإحاطات والتقارير وتغييرات المسيرة."));
-  } else {
-    const eventList = node("div", "career-event-list");
-    recentEvents.forEach((event) => {
-      const row = node("article", "career-event-row");
-      const copy = node("div", "career-activity-copy");
-      copy.append(
-        node("strong", "", event.title),
-        node("span", "", event.description),
-        node("small", "", formatHomeDate(event.date))
-      );
-      row.append(copy);
-      eventList.append(row);
-    });
-    historyPanel.append(eventList);
-  }
-
-  const calendarPanel = node("section", "career-operations-panel career-calendar-panel");
-  const calendarHeading = node("div", "career-operations-heading");
-  const upcoming = context.upcomingEvents ?? [];
-  calendarHeading.append(
-    node("h2", "", "تقويم الموسم القادم"),
-    actionButton("عرض تقويم السنة القادمة", "career-history-button", context.openSeasonCalendar)
-  );
-  calendarPanel.append(calendarHeading);
-  if (upcoming.length === 0) {
-    calendarPanel.append(node("p", "career-activity-empty", "لا توجد مواعيد مجدولة ضمن الفترة القادمة."));
-  } else {
-    const calendarList = node("div", "career-calendar-list");
-    upcoming.slice(0, 4).forEach((event) => {
-      const row = node("article", "career-calendar-row");
-      const copy = node("div", "career-activity-copy");
-      copy.append(
-        node("strong", "", event.title),
-        node("span", "", event.description),
-        node("small", "", formatHomeDate(event.date) + " · بعد " + formatHomeNumber(event.daysUntil) + " يوم")
-      );
-      row.append(copy);
-      calendarList.append(row);
-    });
-    calendarPanel.append(calendarList);
-  }
-
-  section.append(tasksPanel, inboxPanel, calendarPanel, historyPanel);
-  return section;
+  const list = node("div", "career-task-list");
+  tasks.slice(0, 3).forEach((task) => {
+    const row = node("article", task.status === "overdue" ? "career-task-row is-overdue" : "career-task-row");
+    const copy = node("div", "career-activity-copy");
+    copy.append(
+      node("strong", "", task.title),
+      node("span", "", task.description),
+      node("small", "", task.status === "overdue" ? "متأخرة منذ: " + formatHomeDate(task.overdueDate) : "موعد التسليم: " + formatHomeDate(task.dueDate))
+    );
+    row.append(copy, actionButton("إنجاز", "task-complete-button", () => context.completeTask(task.id)));
+    list.append(row);
+  });
+  card.append(list);
+  return card;
 }
 
 function renderDashboard(context) {
@@ -642,54 +559,8 @@ function renderDashboard(context) {
   );
   overview.append(agencyCard, dayCard);
 
-  const journey = node("section", "dashboard-journey-card");
-  const journeyCopy = node("div", "dashboard-journey-copy");
-  journeyCopy.append(
-    node("span", "dashboard-journey-eyebrow", "دليلك السريع"),
-    node("h2", "", "أنت وكيل لاعبين، مش مدير فني"),
-    node("p", "", "مش هتختار التشكيلة أو تدير المباراة. شغلك تكتشف لاعب موهوب، تكسب ثقته، تمثّله، وتدور له على فرصة انتقال مناسبة.")
-  );
-
-  const journeySteps = node("div", "dashboard-journey-steps");
-  [
-    ["01", "اكتشف موهبة", "ابدأ بعثة كشف، وبعد اكتمالها راجع تقرير اللاعب."],
-    ["02", "وقّع عقد تمثيل", "افتح ملف اللاعب وقدّم عرض تمثيل، وتابع رده من الوكالة."],
-    ["03", "ابحث عن انتقال", "بعد ما يبقى عميل عندك، تابع اهتمام الأندية وتفاوض من سوق الانتقالات."]
-  ].forEach(([number, title, description]) => {
-    const step = node("article", "dashboard-journey-step");
-    step.append(
-      node("span", "dashboard-journey-number", number),
-      node("div", "dashboard-journey-step-copy")
-    );
-    step.children[1].append(
-      node("strong", "", title),
-      node("p", "", description)
-    );
-    journeySteps.append(step);
-  });
-
-  const journeyNext = node("div", "dashboard-journey-next");
-  const journeyNextCopy = node("div", "dashboard-journey-next-copy");
-  if (clients === 0) {
-    journeyNextCopy.append(
-      node("strong", "", "مهمتك الأولى: اكتشاف أول لاعب"),
-      node("p", "", "ابدأ من الكشافين. اختر بعثة مناسبة لميزانية وكالتك، ثم ارجع للتقرير لما يكتمل.")
-    );
-    journeyNext.append(
-      journeyNextCopy,
-      actionButton("ابدأ بعثة كشف", "dashboard-journey-cta", () => context.navigate("scouting"))
-    );
-  } else {
-    journeyNextCopy.append(
-      node("strong", "", "الخطوة التالية: افتح فرصة انتقال"),
-      node("p", "", "عندك " + formatHomeNumber(clients) + " عميل في وكالتك. راجع اهتمام الأندية ومواعيد نوافذ الانتقالات.")
-    );
-    journeyNext.append(
-      journeyNextCopy,
-      actionButton("افتح سوق الانتقالات", "dashboard-journey-cta", () => context.navigate("market"))
-    );
-  }
-  journey.append(journeyCopy, journeySteps, journeyNext);
+  // بطاقة الرحلة المشتركة — مصدر واحد في src/ui/journey-card.js.
+  const journey = buildJourneyCard(context);
 
   const quickSection = node("section", "dashboard-section");
   const quickHeading = node("div", "dashboard-section-head");
@@ -752,7 +623,7 @@ function renderDashboard(context) {
     journey,
     quickSection,
     prospectSection,
-    renderCareerOperations(context)
+    renderTodayTasksCard(context)
   );
   return page;
 }
@@ -788,18 +659,7 @@ function renderPlayers(context) {
   page.append(
     node("p", "eyebrow rebuild-page-kicker", "إدارة المواهب"),
     node("h1", "page-title rebuild-page-title", "قاعدة اللاعبين"),
-    node("p", "page-subtitle rebuild-page-subtitle", "ابحث في قاعدة العالم، قارن مستوى اللاعب بإمكانياته، وافتح ملفه قبل اتخاذ قرار المتابعة أو التمثيل. البيانات الحالية خيالية ومخصصة للمحاكاة.")
-  );
-
-  const worldStats = node("div", "metrics-grid world-metrics");
-  worldStats.append(
-    metricCard("الدول", WORLD_COUNTS.countries, "دول موصولة بقاعدة العالم", "◎", "purple"),
-    metricCard("الدوريات", WORLD_COUNTS.leagues, "دوريات مرجعية", "▤", "cyan"),
-    metricCard("الأندية", WORLD_COUNTS.clubs, "أندية مرتبطة بالدوريات", "♜", "gold"),
-    metricCard("المسابقات", WORLD_COUNTS.competitions, "محلية وقارية", "🏆", "cyan"),
-    metricCard("اللاعبون", WORLD_COUNTS.players, "مواهب قابلة للاستكشاف", "⚽", "purple"),
-    metricCard("قوائم الأندية", WORLD_COUNTS.rosterPlayers, "18 لاعبًا في كل نادٍ", "◈", "cyan"),
-    metricCard("أصول الصور", WORLD_COUNTS.portraitAssets, "هويات المواهب الرسومية", "▧", "gold")
+    node("p", "page-subtitle rebuild-page-subtitle", "ابحث وقارن، وافتح ملف اللاعب قبل قرار المتابعة أو التمثيل.")
   );
 
   const toolbar = node("div", "player-library-toolbar");
@@ -912,7 +772,7 @@ function renderPlayers(context) {
   league.addEventListener("change", refresh);
   sort.addEventListener("change", refresh);
   refresh();
-  page.append(worldStats, toolbar, grid);
+  page.append(toolbar, grid);
   return page;
 }
 
@@ -1099,7 +959,7 @@ function renderFootball(context) {
   page.append(
     node("p", "eyebrow rebuild-page-kicker", "محاكاة الموسم"),
     node("h1", "page-title rebuild-page-title", "المباريات وتطور اللاعبين"),
-    node("p", "page-subtitle rebuild-page-subtitle", "تابع جدول المسابقات ونتائج المباريات، واضبط خطة تدريب لاعبي قاعدة العالم. التشكيلات المساعدة موضحة كبيانات محاكاة وليست ملفات لاعبين إضافية.")
+    node("p", "page-subtitle rebuild-page-subtitle", "تابع جدول المسابقات ونتائج المباريات، واضبط خطة تدريب لاعبي قاعدة العالم.")
   );
 
   const football = context.save.world.football;
@@ -1107,17 +967,6 @@ function renderFootball(context) {
   const fixtures = getUpcomingFootballFixtures(football, context.save.world.currentDate, 12);
   const results = getRecentFootballResults(football, 8);
   const developmentPlayers = football.playerDevelopment.players;
-  const summary = node("div", "football-summary-grid");
-  [
-    ["مباريات الموسم", football.fixtures.length],
-    ["مباريات لُعبت", football.results.length],
-    ["مواعيد قادمة", fixtures.length],
-    ["لاعبون قابلون للتطوير", developmentPlayers.length]
-  ].forEach(([label, value]) => {
-    const card = node("article", "football-summary-card");
-    card.append(node("small", "", label), node("strong", "", formatHomeNumber(value)));
-    summary.append(card);
-  });
 
   const schedulePanel = node("section", "surface-card football-panel");
   const scheduleHeading = node("div", "football-panel-heading");
@@ -1526,7 +1375,7 @@ function renderFootball(context) {
     context.updatePlayerTrainingPlan(playerSelect.value, focusSelect.value, intensitySelect.value);
   });
   trainingPanel.append(form, savePlanButton, playerDetails);
-  page.append(summary, schedulePanel, standingsPanel, archivePanel, resultsPanel, trainingPanel, renderInternationalTournamentPanel(context));
+  page.append(schedulePanel, standingsPanel, archivePanel, resultsPanel, trainingPanel, renderInternationalTournamentPanel(context));
   return page;
 }
 
@@ -1538,7 +1387,7 @@ function renderScouting(context) {
   page.append(
     node("p", "eyebrow rebuild-page-kicker", "شبكة اكتشاف المواهب"),
     node("h1", "page-title rebuild-page-title", "الكشافون"),
-    node("p", "page-subtitle rebuild-page-subtitle", "أطلق بعثات بميزانية ومدة ودقة مختلفة، ثم راجع تقارير المواهب وأسباب ترشيح كل لاعب.")
+    node("p", "page-subtitle rebuild-page-subtitle", "أطلق بعثة، ثم راجع تقرير المواهب وأسباب كل ترشيح.")
   );
 
   const summary = node("div", "metrics-grid scouting-metrics");
@@ -1552,7 +1401,7 @@ function renderScouting(context) {
   const bannerCopy = node("div", "scout-banner-copy");
   bannerCopy.append(
     node("h2", "", "عينك على المستقبل"),
-    node("p", "", "قاعدة البحث الحالية تضم " + WORLD_PLAYERS.length + " ملفًا خياليًا من " + WORLD_COUNTS.countries + " دولة. نتائج الكشافين تقديرات داخل المحاكاة وليست بيانات لاعبين حقيقية.")
+    node("p", "", "قاعدة البحث الحالية تضم " + WORLD_PLAYERS.length + " ملفًا خياليًا من " + WORLD_COUNTS.countries + " دولة.")
   );
   scoutBanner.append(
     node("div", "scout-symbol", "⌕"),
@@ -1825,7 +1674,7 @@ function renderMarket(context) {
   page.append(
     node("p", "eyebrow rebuild-page-kicker", "حركة الأندية والصفقات"),
     node("h1", "page-title rebuild-page-title", "سوق الانتقالات"),
-    node("p", "page-subtitle rebuild-page-subtitle", "قدّم عروض الانتقال والإعارة لعملائك، تفاوض مع الأندية، وسجّل الصفقات والعمولات.")
+    node("p", "page-subtitle rebuild-page-subtitle", "قدّم عروض الانتقال والإعارة لعملائك، وتفاوض مع الأندية.")
   );
 
   const windowCard = node("section", "transfer-window-card" + (windowInfo.active ? " is-open" : " is-closed"));
@@ -1860,7 +1709,7 @@ function renderMarket(context) {
   );
 
   const proposalPanel = node("section", "surface-card transfer-proposal-panel");
-  proposalPanel.append(sectionHeading("فتح ملف انتقال جديد", "كل صفقة مرتبطة بعقد تمثيل نشط، وبنادي وجهة، وشروط مالية محددة."));
+  proposalPanel.append(sectionHeading("فتح ملف انتقال جديد", "صفقة جديدة لعميل بعقد تمثيل نشط."));
 
   const field = (label, control) => {
     const wrapper = node("label", "transfer-form-field");
@@ -3004,7 +2853,7 @@ function renderAgency(context) {
   page.append(
     node("p", "eyebrow rebuild-page-kicker", "إدارة أعمالك"),
     node("h1", "page-title rebuild-page-title", "الوكالة"),
-    node("p", "page-subtitle rebuild-page-subtitle", "ابنِ قائمة عملائك، تفاوض على شروط التمثيل، واهتم بالثقة والتواصل والمواعيد.")
+    node("p", "page-subtitle rebuild-page-subtitle", "ابنِ قائمة عملائك، وتفاوض على شروط التمثيل.")
   );
 
   // المرحلة 2 من وكيل: تبويبات المالية/الموظفون/المكتب فوق صفحة الوكالة
@@ -4402,6 +4251,39 @@ export function mountApp(root) {
     ], "إلغاء");
   }
 
+  // أول بعثة بإعدادات جاهزة (بطاقة الإرشاد — DESIGN.md): أرخص بعثة
+  // (محلية)، كل الدول والمراكز والمصادر، وأول كشاف متاح. يستخدم منطق
+  // openScoutingMission نفسه عبر محرك startScoutingMission.
+  function startFirstMission() {
+    if (!state.canWrite) {
+      toast("ملف الحفظ غير قابل للتعديل؛ لم نبدأ بعثة.");
+      return;
+    }
+    const cheapest = Object.entries(SCOUTING_MISSION_TYPES)
+      .sort((a, b) => a[1].cost - b[1].cost)[0];
+    const roster = getScoutingRoster(state.save.world.scouting, state.save.world.currentDate);
+    const firstAvailableScout = roster.find((scout) => !scout.isBusy && !scout.isContractExpired);
+    const previousSave = state.save;
+    const result = startScoutingMission(state.save, {
+      type: cheapest[0],
+      countryId: "all",
+      role: "all",
+      sourceId: SCOUTING_SOURCES[0].id,
+      scoutId: firstAvailableScout?.id
+    }, getCurrentWorldPlayers(state.save));
+    if (!result.changed) {
+      toast(result.error);
+      return;
+    }
+    state.save = result.save;
+    if (saveCareer()) {
+      render();
+      toast("بدأت " + result.mission.name + " مع الكشاف " + result.mission.scoutName + ". موعد التقرير " + formatHomeDate(result.mission.dueDate) + ".");
+    } else {
+      state.save = previousSave;
+    }
+  }
+
   function openScoutingHistory(playerId) {
     const history = getPlayerScoutingHistory(state.save.world.scouting, playerId);
     const content = node("div", "scout-history-content");
@@ -5332,6 +5214,7 @@ export function mountApp(root) {
       watchlist: state.watchlist,
       scouting: state.save.world.scouting,
       openScoutingMission,
+      startFirstMission,
       openScoutingReport,
       signScoutingContract,
       renewScoutingContract,
@@ -5461,10 +5344,10 @@ export function mountApp(root) {
     const views = {
       dashboard: (context) => {
         if (!wakilOn) return renderDashboard(context);
-        // «اليوم» + قسم عمليات المسيرة القديم (مهام/وارد/تقويم/سجل) تحته،
-        // عشان خطافاته (.career-operations وغيرها) تفضل شغالة.
+        // «اليوم» + بطاقة المهام الصغيرة تحته (v2 — بلا قسم عمليات
+        // المسيرة القديم؛ البريد بزر «البريد» في شاشة «اليوم» نفسها).
         const page = renderWakilToday(context);
-        page.append(renderCareerOperations(context));
+        page.append(renderTodayTasksCard(context));
         return page;
       },
       players: renderPlayers,

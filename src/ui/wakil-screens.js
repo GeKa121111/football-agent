@@ -9,7 +9,7 @@
 // لا صور لاعبين حقيقيين مرخّصين إطلاقًا؛ البورتريهات SVG الحتمية
 // من src/ui/player-portrait.js كما في المرحلة 1.
 import { node, actionButton } from "./dom.js";
-import { buildJourneyCard } from "./journey-card.js";
+import { buildJourneyCard, buildOnboardingCard } from "./journey-card.js";
 import { createPlayerPortrait } from "./player-portrait.js";
 import { formatMoney, formatEuroMoney } from "./format.js";
 import { getTodaySummary, toggleWakilTheme, resolveWakilTheme } from "./wakil.js";
@@ -35,6 +35,11 @@ import {
   TRAINING_FOCUSES
 } from "../engines/player-development.js";
 import { WORLD_DATABASE } from "../data/world-database.js";
+
+// أنماط v2 الخاصة بهذا المنفذ (src/styles/wakil-v2.css) — تُستورد من هنا.
+// استيراد ديناميكي مع تجاهل الفشل: Node (node --test) بلا محمّل CSS،
+// فيرفض الوعد ويُتجاهل؛ أما Vite فيحقن الأنماط في المتصفح عند تحميل الوحدة.
+import("../styles/wakil-v2.css").catch(() => {});
 
 export const TRANSFER_ROOM_KEY = "football-agent.transfer-room";
 export const WAKIL_NEGOTIATION_MAX_ROUNDS = 4;
@@ -997,35 +1002,40 @@ function emptyState(title, description, actionLabel, onAction) {
 }
 
 // ---------------------------------------------------------------------------
-// 2.1 شاشة «اليوم» — الداشبورد (تحل محل renderDashboard خلف الـ Flag).
-// تحافظ على خطافات الاختبارات القديمة (.dashboard-intro و
-// .dashboard-agency-card و.dashboard-day-card و3 أزرار .dashboard-quick-action
-// وعنصر .agent-name) حتى لا تنكسر اختبارات المتصفح دون تنسيق.
+// 2.1 شاشة «اليوم» v2 — البنية المجمدة في DESIGN.md (5 أقسام فقط، بهذا
+// الترتيب): هيدر صغير | بطاقة «اعمل إيه دلوقتي» (buildJourneyCard) |
+// بطاقة الإرشاد (buildOnboardingCard — تُستدعى بحذر، قد لا توجد بعد) |
+// «محتاج قرارك» (بحد أقصى 3) | «ماتشات عملاء النهاردة» + سطر إحصاءات.
+// تحافظ على خطافات الاختبارات (.dashboard-intro و.dashboard-heading
+// و.agent-name و.wakil-decisions و.wakil-matches).
 // ---------------------------------------------------------------------------
 
 export function renderWakilToday(context) {
   const save = context.save ?? {};
   const summary = getTodaySummary(save);
   const decisions = getTodayDecisions(save, context.players ?? []);
-  const finance = getWeekFinance(save);
   const agency = save.agency ?? {};
   const unread = (save.world?.inbox ?? []).filter((message) => !message.read).length;
-  const clients = (agency.clients ?? [])
-    .map((id) => (context.players ?? []).find((player) => player.id === id))
-    .filter(Boolean);
-  const starClient = [...clients].sort((a, b) => asNumber(b.potential) - asNumber(a.potential))[0] ?? null;
-  const youngClients = clients.filter((player) => asInt(player.age, 99) < 21).length;
+  // لاعب جديد = لا عملاء ولا بعثات كشف جارية ولا تقارير كشافة — حسب تعريف
+  // بطاقة الإرشاد في DESIGN.md (لا حقل جديد؛ كلها حقول حفظ موجودة).
+  const scouting = save.world?.scouting ?? {};
+  const isNewPlayer = (agency.clients ?? []).length === 0
+    && (scouting.activeMissions ?? []).length === 0
+    && (scouting.reports ?? []).length === 0;
 
   const page = node("div", "page-content home-dashboard rebuild-dashboard wakil-today");
 
-  // الهيدر: تحية + التاريخ + الرصيد + البريد بعدّاد.
+  // 1) هيدر صغير: تحية + التاريخ + الرصيد + عدد العملاء — بلا شعار كبير
+  // وبلا فقرات. اسم الوكالة يبقى بخطاف .agent-name (اختبار e2e يعتمد عليه).
   const intro = node("section", "dashboard-intro wakil-today-intro");
   const introCopy = node("div", "dashboard-intro-copy");
   introCopy.append(
-    node("span", "dashboard-eyebrow", "وَكِيل · WAKIL — اصنع النجوم، مش بس اشتريهم"),
     node("h1", "dashboard-heading", "صباح الخير يا وكيل"),
-    node("p", "dashboard-subtitle", "قرارات النهاردة الأول، وبعدها كل حاجة تانية.")
+    node("p", "dashboard-subtitle v2-today-meta",
+      formatHomeDate(save.world?.currentDate) + " · " + formatMoney(summary.balance) +
+      " · " + summary.clientsCount + " عملاء")
   );
+  introCopy.append(node("strong", "agent-name", agency.name ?? "وكالتك الجديدة"));
   const introActions = node("div", "dashboard-intro-actions");
   const inboxButton = actionButton(
     unread > 0 ? "البريد (" + unread + ")" : "البريد",
@@ -1054,63 +1064,36 @@ export function renderWakilToday(context) {
     themeButton
   );
   intro.append(introCopy, introActions);
+  page.append(intro);
 
-  // بطاقة الوكالة + بطاقة اليوم (خطافات قديمة محفوظة).
-  const overview = node("section", "dashboard-overview");
-  const agencyCard = node("article", "dashboard-agency-card wakil-agency-card");
-  const agencyTop = node("div", "dashboard-agency-top");
-  agencyTop.append(
-    node("span", "dashboard-agency-monogram wakil-monogram", "و"),
-    node("div", "dashboard-agency-identity")
-  );
-  agencyTop.children[1].append(
-    node("small", "", "ملف الوكالة · المستوى 1"),
-    node("strong", "agent-name", agency.name ?? "وكالتك الجديدة")
-  );
-  agencyCard.append(agencyTop);
-  const agencyStats = node("div", "dashboard-agency-stats");
-  [
-    ["الرصيد المتاح", formatMoney(summary.balance)],
-    ["العملاء", String(summary.clientsCount)],
-    ["الرسائل الجديدة", String(unread)]
-  ].forEach(([label, value]) => {
-    const stat = node("div", "dashboard-stat");
-    stat.append(node("span", "", label), node("strong", "", value));
-    agencyStats.append(stat);
-  });
-  agencyCard.append(agencyStats);
+  // 2) بطاقة «اعمل إيه دلوقتي» — buildJourneyCard كما هي من journey-card.js
+  // (جذرها نفسه يحمل كلاس .v2-next-step، فلا غلاف إضافي حولها).
+  page.append(buildJourneyCard(context));
 
-  const dayCard = node("article", "dashboard-day-card wakil-day-card");
-  dayCard.append(
-    node("div", "dashboard-day-head"),
-    node("div", "dashboard-day-metrics"),
-    node("p", "dashboard-day-note", "تقدم الزمن يعالج الأحداث والمواعيد والمهام بالتتابع، ويحفظ التغييرات في مسيرتك.")
-  );
-  dayCard.children[0].append(
-    node("span", "", formatHomeDate(save.world?.currentDate)),
-    node("strong", "", "الموسم " + summary.season)
-  );
-  [
-    ["اليوم", String(summary.day)],
-    ["الأسبوع", String(summary.week)],
-    ["الوارد", String(unread)]
-  ].forEach(([label, value]) => {
-    const metric = node("div", "dashboard-day-metric");
-    metric.append(node("small", "", label), node("strong", "", value));
-    dayCard.children[1].append(metric);
-  });
-  overview.append(agencyCard, dayCard);
-  // بطاقة «دليلك السريع» (PR #78) — نفس البطاقة المشتركة مع الداشبورد
-  // القديم، وبنفس الترتيب (بعد بطاقتي الوكالة واليوم).
-  page.append(intro, overview, buildJourneyCard(context));
+  // 3) بطاقة الإرشاد (3 خطوات) — من journey-card.js، تُعرض مباشرة هنا
+  // (قبل القرارات، حسب الترتيب المجمد)؛ تختفي بنفسها عندما لا تعود هناك
+  // خطوات أولى (الدالة تعيد null حينها).
+  const onboardingCard = buildOnboardingCard(context);
+  if (onboardingCard) page.append(onboardingCard);
 
-  // بطاقة «محتاج قرارك» — أهم بطاقة في اللعبة.
+  // 4) بطاقة «محتاج قرارك» — أهم بطاقة في اللعبة. بحد أقصى 3 قرارات.
   const decisionsSection = node("section", "wakil-decisions");
   decisionsSection.append(sectionHeading(
     "محتاج قرارك",
-    decisions.length > 0 ? decisions.length + " قرارات معلقة — الأقرب مهلة الأول" : "يوم هادي"
+    decisions.length > 0
+      ? decisions.length + " قرارات معلقة — الأقرب مهلة الأول"
+      : (isNewPlayer ? "خطوتك الأولى تحت" : "يوم هادي")
   ));
-  if (decisions.length === 0) {
+  if (decisions.length === 0 && isNewPlayer) {
+    // لاعب جديد بلا قرارات: لا «يوم هادي» — خطوة إرشاد بدلًا منها.
+    const guidance = node("div", "v2-guidance-step");
+    guidance.append(
+      node("strong", "", "خطوتك الأولى: ابعت أول بعثة كشف"),
+      node("p", "", "من غير كشافة مفيش لاعبين، ومن غير لاعبين مفيش عملاء. أول بعثة أرخص خطوة في اللعبة.")
+    );
+    guidance.append(actionButton("ابعت أول كشاف", "button-primary v2-guidance-action", () => context.navigate("scouting")));
+    decisionsSection.append(guidance);
+  } else if (decisions.length === 0) {
     decisionsSection.append(emptyState(
       "مفيش قرارات معلّقة — يوم هادي، استغله في الكشافة",
       "مفيش عروض تنتظر ردك ولا عقود بتخلص ولا عميل في خطر.",
@@ -1119,7 +1102,7 @@ export function renderWakilToday(context) {
     ));
   } else {
     const list = node("div", "wakil-decision-list");
-    decisions.slice(0, 5).forEach((decision) => {
+    decisions.slice(0, 3).forEach((decision) => {
       const row = node("article", "wakil-decision-row" + (decision.overdue ? " is-overdue" : ""));
       const copy = node("div", "wakil-decision-copy");
       copy.append(
@@ -1161,91 +1144,18 @@ export function renderWakilToday(context) {
   }
   page.append(matchesSection);
 
-  // ملخص مالي سريع + نجم الأسبوع + هدف الأسبوع.
-  const financeSection = node("section", "wakil-finance-summary");
-  financeSection.append(sectionHeading("ملخص مالي سريع", "دخل ومصروف الأسبوع ده"));
-  const financeGrid = node("div", "wakil-finance-grid");
-  [
-    ["دخل الأسبوع", formatMoney(finance.incomeEgp), "دخل"],
-    ["مصروف الأسبوع", formatMoney(finance.expensesEgp), "مصروف"],
-    ["الصافي", formatMoney(finance.netEgp), finance.netEgp >= 0 ? "دخل" : "مصروف"]
-  ].forEach(([label, value, tone]) => {
-    const card = node("div", "wakil-finance-card");
-    card.append(node("span", "", label), node("strong", "", value), node("small", "", tone));
-    financeGrid.append(card);
-  });
-  financeSection.append(financeGrid);
-  financeSection.append(actionButton("افتح دفتر الوكالة المالي", "text-button", () => context.navigate("agency")));
-  page.append(financeSection);
-
-  if (starClient) {
-    const starSection = node("section", "wakil-star-client");
-    starSection.append(sectionHeading("نجم الأسبوع", "أعلى عميل عندك إمكانيات"));
-    const card = node("article", "wakil-star-card");
-    const art = node("div", "wakil-star-art");
-    art.append(createPlayerPortrait(starClient));
-    const copy = node("div", "wakil-star-copy");
-    const range = getPotentialRange(starClient, 0);
-    copy.append(
-      node("strong", "", starClient.name),
-      node("span", "", starClient.position + " · " + starClient.age + " سنة · " + (starClient.club ?? "")),
-      starsRow(starsForRating(starClient.rating)),
-      node("span", "", "الإمكانيات " + range.low + "–" + range.high + " (" + range.certaintyLabel + ")")
-    );
-    card.append(art, copy, actionButton("افتح ملفه", "button-outline", () => context.openPlayer(starClient)));
-    starSection.append(card);
-    page.append(starSection);
-  }
-
-  const goalSection = node("section", "wakil-week-goal");
-  goalSection.append(sectionHeading("هدف الأسبوع", "وقّع مع لاعب شاب واحد"));
-  const goalCard = node("div", "wakil-goal-card");
-  goalCard.append(
-    node("strong", "", "عملاء شباب (تحت 21 سنة): " + youngClients + " من 1"),
-    meterBar(youngClients >= 1 ? 100 : 0, youngClients >= 1 ? "success" : ""),
-    node("span", "", youngClients >= 1 ? "الهدف اتحقق — مبروك يا وكيل" : "لسه موقعتش مع لاعب شاب الأسبوع ده")
-  );
-  goalSection.append(goalCard);
-  page.append(goalSection);
-
-  // اختصارات (3 — نفس عدد الخطاف القديم).
-  const quickSection = node("section", "dashboard-section");
-  const quickHeading = node("div", "dashboard-section-head");
-  quickHeading.append(node("div", ""));
-  quickHeading.children[0].append(
-    node("h2", "", "اختصارات العمل"),
-    node("p", "", "انتقل مباشرة إلى الأنظمة المتاحة حاليًا.")
-  );
-  const quickActions = node("div", "dashboard-quick-actions");
-  [
-    ["◉", "قاعدة اللاعبين", "استعرض ملفات المواهب", "players"],
-    ["⌕", "عمليات الكشافين", "ابدأ بعثة أو راجع تقريرًا", "scouting"],
-    ["▦", "إدارة العملاء", "العقود والعلاقات الحالية", "agency"]
-  ].forEach(([icon, title, description, destination]) => {
-    const button = actionButton("", "dashboard-quick-action", () => context.navigate(destination));
-    const copy = node("span", "dashboard-quick-copy");
-    copy.append(node("strong", "", title), node("small", "", description));
-    button.append(node("span", "dashboard-quick-icon", icon), copy);
-    quickActions.append(button);
-  });
-  quickSection.append(quickHeading, quickActions);
-  page.append(quickSection);
-
-  if (clients.length === 0) {
-    page.append(emptyState(
-      "وكالتك لسه فاضية — أول خطوة: اكتشف أول موهبة",
-      "من غير عملاء مفيش عمولات ولا مفاوضات. الكشافة أول خطوة.",
-      "ابدأ الكشافة",
-      () => context.navigate("scouting")
-    ));
-  }
+  // 5) سطر إحصاءات صغير: رصيد / عملاء / رسائل — آخر قسم في «النهاردة».
+  page.append(node("p", "v2-today-stats wakil-today-stats",
+    "الرصيد " + formatMoney(summary.balance) +
+    " · " + summary.clientsCount + " عملاء" +
+    " · " + unread + " رسائل غير مقروءة"));
   return page;
 }
 
 // ---------------------------------------------------------------------------
 // 2.2 ملف اللاعب — قصة مش رقم (يُلحق بمودال ملف اللاعب الحالي في app.js).
 // تبويبات: القصة (نطاق + ثقة + Star Plan + عقد مزدوج) | المسيرة | المحادثات
-// | المباراة الجاية (Pre-Match Hub) | التطوير (Development Hub) — المرحلة 3.
+// | الماتش الجاي (Pre-Match Hub) | التطوير (Development Hub) — المرحلة 3.
 // ---------------------------------------------------------------------------
 
 export function buildPlayerStorySection(player, save = {}, actions = {}) {
@@ -1263,7 +1173,7 @@ export function buildPlayerStorySection(player, save = {}, actions = {}) {
   const section = node("section", "wakil-player-story");
   // عنوان القسم h3 مش h2: القسم ده بيتعرض جوه ديالوج «ملف اللاعب» اللي
   // عنوانه h2 واحد، وأي h2 تانية بتكسر اختبار استعادة التركيز بعد Escape.
-  section.append(sectionHeading("ملف العميل — قصة مش رقم", "نطاق الإمكانات والثقة والمسيرة والخطة — كلها من بيانات اللعبة", "h3"));
+  section.append(sectionHeading("قصة العميل", "كل حاجة عن عميلك في مكان واحد", "h3"));
 
   const tabs = node("div", "wakil-tabs");
   const tabButtons = node("div", "wakil-tab-bar");
@@ -1272,7 +1182,7 @@ export function buildPlayerStorySection(player, save = {}, actions = {}) {
     ["story", "القصة"],
     ["career", "المسيرة"],
     ["talks", "المحادثات"],
-    ["prematch", "المباراة الجاية"],
+    ["prematch", "الماتش الجاي"],
     ["development", "التطوير"]
   ];
   tabDefs.forEach(([id, label], index) => {
@@ -1386,7 +1296,7 @@ export function buildPlayerStorySection(player, save = {}, actions = {}) {
   }
   panels.talks = talksPanel;
 
-  // — تبويب المباراة الجاية — Pre-Match Hub (المرحلة 3) —
+  // — تبويب الماتش الجاي — Pre-Match Hub (المرحلة 3) —
   const brief = getPreMatchBrief(player, save);
   const prematchPanel = node("div", "wakil-tab-panel");
   prematchPanel.hidden = true;
@@ -1395,7 +1305,7 @@ export function buildPlayerStorySection(player, save = {}, actions = {}) {
   } else {
     const next = brief.next;
     prematchPanel.append(
-      node("strong", "", "المباراة الجاية: ضد " + next.opponentName + (next.isHome ? " (على أرضك)" : " (خارج أرضك)")),
+      node("strong", "", "الماتش الجاي: ضد " + next.opponentName + (next.isHome ? " (على أرضك)" : " (خارج أرضك)")),
       node("span", "", next.competitionName + (next.round ? " · الجولة " + next.round : "") + " · " + formatHomeDate(next.date) + " · بعد " + next.daysUntil + " يوم"),
       node("p", "", "قوة الخصم " + next.opponentProfile + " مقابل قوة فريقك " + next.ownProfile),
       node("p", "", brief.mediaPrediction),
@@ -1454,7 +1364,7 @@ export function buildPlayerStorySection(player, save = {}, actions = {}) {
 
   const actionsRow = node("div", "wakil-player-actions");
   if (actions.onOfferToClubs) actionsRow.append(actionButton("اعرضه على الأندية", "button-primary", () => actions.onOfferToClubs(player)));
-  if (actions.onNegotiate) actionsRow.append(actionButton("تفاوض على عقد جديد", "button-outline", () => actions.onNegotiate(player)));
+  if (actions.onNegotiate) actionsRow.append(actionButton("تفاوض على عقد", "button-outline", () => actions.onNegotiate(player)));
   if (actions.onTalk) actionsRow.append(actionButton("كلم عميلك", "button-outline", () => actions.onTalk(player)));
   if (actionsRow.children.length > 0) section.append(actionsRow);
   return section;
@@ -1462,7 +1372,7 @@ export function buildPlayerStorySection(player, save = {}, actions = {}) {
 
 // ---------------------------------------------------------------------------
 // 2.3 السوق الموحد + TransferRoom (تحل محل renderMarket خلف الـ Flag).
-// تبويبان: اكتشف مواهب (أحرار) | عروض لعملائي، ولوحة TransferRoom.
+// تبويبان: مواهب حرة | عروض عملائي، ولوحة عرض العميل على الأندية.
 // بطاقة النافذة والنموذج وقوائم الصفقات والمالية والأحرار القديمة
 // بتتضمّن من app.js تحت أقسام وكيل، عشان خطافاتها وسلوكها يفضل كما هو.
 // ---------------------------------------------------------------------------
@@ -1485,9 +1395,9 @@ export function renderWakilMarket(context) {
 
   const page = node("div", "page-content rebuild-screen market-screen wakil-market");
   page.append(
-    node("p", "eyebrow rebuild-page-kicker", "حركة الأندية والصفقات"),
-    node("h1", "page-title rebuild-page-title", "سوق الانتقالات"),
-    node("p", "page-subtitle rebuild-page-subtitle", "مكان واحد: وقّع مع مواهب حرة، وراجع عروض الأندية لعملائك، واعرض عميلك بنفسك على الأندية.")
+    node("p", "eyebrow rebuild-page-kicker", "سوق الانتقالات"),
+    node("h1", "page-title rebuild-page-title", "انقل عميلك"),
+    node("p", "page-subtitle rebuild-page-subtitle", "وقّع مع مواهب حرة، وتابع عروض عملائك، واعرض عميلك على الأندية.")
   );
 
   // حالة النافذة والنموذج وقوائم الصفقات والمالية والأحرار: الأقسام القديمة
@@ -1499,8 +1409,8 @@ export function renderWakilMarket(context) {
   const tabs = node("div", "wakil-market-tabs");
   const tabBar = node("div", "wakil-tab-bar");
   const panels = {};
-  const freeButton = actionButton("اكتشف مواهب (" + freePlayers.length + ")", "wakil-tab-button is-active", () => switchTab("free"));
-  const offersButton = actionButton("عروض لعملائي (" + offers.length + ")", "wakil-tab-button", () => switchTab("offers"));
+  const freeButton = actionButton("مواهب حرة (" + freePlayers.length + ")", "wakil-tab-button is-active", () => switchTab("free"));
+  const offersButton = actionButton("عروض عملائي (" + offers.length + ")", "wakil-tab-button", () => switchTab("offers"));
   const switchTab = (id) => {
     [freeButton, offersButton].forEach((button) => button.classList.remove("is-active"));
     (id === "free" ? freeButton : offersButton).classList.add("is-active");
@@ -1627,7 +1537,7 @@ export function renderWakilMarket(context) {
 
   // — لوحة TransferRoom: اعرض عميلي على الأندية —
   const roomSection = node("section", "wakil-transfer-room");
-  roomSection.append(sectionHeading("اعرض عميلي على الأندية — TransferRoom", "اختار عميل و3 أندية مهتمة — الأندية بترد خلال أيام داخل اللعبة، مش فوري."));
+  roomSection.append(sectionHeading("اعرض عميلك على الأندية", "اختار عميل و3 أندية — الردود بتوصل خلال أيام في اللعبة."));
   if (representedPlayers.length === 0) {
     // كلاس خاص بوكيل (مش transfer-empty-clients) عشان الحالة الفارغة دي
     // متتكررش مع الحالة الفارغة بتاعة نموذج الانتقال القديم.
@@ -1816,7 +1726,7 @@ export function openWakilNegotiation(context, offer) {
 
   // بنود إضافية: بند بيع مستقبلي + وسيط.
   const extras = node("div", "wakil-negotiation-extras");
-  const sellOnLabel = node("label", "wakil-field-label", "بند بيع مستقبلي (Sell-on): " + neg.sellOnPct + "%");
+  const sellOnLabel = node("label", "wakil-field-label", "بند بيع مستقبلي: " + neg.sellOnPct + "%");
   const sellOnInput = node("input", "wakil-range");
   sellOnInput.type = "range";
   sellOnInput.min = "0";
@@ -1826,7 +1736,7 @@ export function openWakilNegotiation(context, offer) {
   sellOnInput.setAttribute("aria-label", "بند البيع المستقبلي بالنسبة المئوية");
   sellOnInput.addEventListener("input", () => {
     neg = { ...neg, sellOnPct: Number(sellOnInput.value) };
-    sellOnLabel.textContent = "بند بيع مستقبلي (Sell-on): " + neg.sellOnPct + "%";
+    sellOnLabel.textContent = "بند بيع مستقبلي: " + neg.sellOnPct + "%";
     refresh();
   });
   const intermediaryLabel = node("label", "wakil-checkbox-label");
@@ -1906,8 +1816,8 @@ export function renderWakilCalendar(context) {
   const page = node("div", "page-content rebuild-screen wakil-calendar");
   page.append(
     node("p", "eyebrow rebuild-page-kicker", "الزمن في اللعبة"),
-    node("h1", "page-title rebuild-page-title", "التقويم والمواسم"),
-    node("p", "page-subtitle rebuild-page-subtitle", "الموسم رايح على فين، وإمتى فترات الانتقالات، وعقود مين بتخلص إمتى.")
+    node("h1", "page-title rebuild-page-title", "مواعيدي وعقودي"),
+    node("p", "page-subtitle rebuild-page-subtitle", "الموسم رايح على فين، وعقود مين بتخلص إمتى.")
   );
 
   const seasonSection = node("section", "wakil-season-bar");
@@ -1941,10 +1851,16 @@ export function renderWakilCalendar(context) {
     });
     upcomingSection.append(list);
   }
+  upcomingSection.append(actionButton(
+    "شوف تقويم السنة الجاية",
+    "button-outline",
+    () => context.openSeasonCalendar?.(),
+    "تقويم الوكالة — السنة القادمة"
+  ));
   page.append(upcomingSection);
 
   const contractsSection = node("section", "wakil-contracts-planner");
-  contractsSection.append(sectionHeading("مخطط العقود", "عملاؤك مرتبين حسب تاريخ انتهاء عقد التمثيل — الأقرب الأول"));
+  contractsSection.append(sectionHeading("عقودي بتخلص إمتى", "عملاؤك مرتبين حسب تاريخ انتهاء عقد التمثيل — الأقرب الأول"));
   if (data.contractsExpiring.length === 0) {
     contractsSection.append(node("p", "wakil-note", "مفيش عقود تمثيل نشطة — وقّع مع أول عميل من السوق أو الكشافة."));
   } else {
@@ -1995,7 +1911,7 @@ export function renderWakilCalendar(context) {
   page.append(reviewSection);
 
   const archiveSection = node("section", "wakil-archive");
-  archiveSection.append(sectionHeading("أرشيف المواسم", "المواسم اللي فاتت"));
+  archiveSection.append(sectionHeading("المواسم اللي فاتت", "المواسم اللي خلصت"));
   if (data.archives.length === 0) {
     archiveSection.append(node("p", "wakil-note", "لسه مفيش مواسم مكتملة في الأرشيف — أول موسم هيتسجل هنا."));
   } else {
@@ -2018,7 +1934,7 @@ export function renderWakilCalendar(context) {
 export function renderWakilAgencyTabs(context) {
   const save = context.save ?? {};
   const section = node("section", "wakil-agency-tabs");
-  section.append(sectionHeading("وكالتك بتكبر", "فلوسك، وفريقك، ومكتبك — في 3 تبويبات"));
+  section.append(sectionHeading("وكالتي وعملائي", "فلوسي وفريقي ومكتبي وعملائي — كل حاجة في مكان واحد"));
 
   const tabBar = node("div", "wakil-tab-bar");
   const panels = {};
@@ -2028,7 +1944,7 @@ export function renderWakilAgencyTabs(context) {
     Object.values(panels).forEach((panel) => { panel.hidden = true; });
     panels[id].hidden = false;
   };
-  const tabDefs = [["finance", "المالية"], ["staff", "الموظفون"], ["office", "المكتب والرخص"], ["board", "مسيرة العملاء"]];
+  const tabDefs = [["finance", "فلوسي"], ["staff", "فريقي"], ["office", "مكتبي"], ["board", "عملائي"]];
   tabDefs.forEach(([id, label], index) => {
     const button = actionButton(label, "wakil-tab-button" + (index === 0 ? " is-active" : ""), () => switchTab(id, button));
     button.setAttribute("aria-label", "تبويب الوكالة: " + label);

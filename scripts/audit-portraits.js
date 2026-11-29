@@ -1,17 +1,23 @@
-// تدقيق آلي لبورتريهات «وَكِيل» — المرحلة 3 (UXUI §3.4 و§3.6).
+// تدقيق آلي لبورتريهات «وَكِيل» — المرحلة 3 (UXUI §3.4 و§3.6)، محدَّث لـ v2.
 // يولّد 100 لاعب خيالي عبر الجنسيات والأعمار والمراكز، ويفحص:
 // الحتمية، والصلاحية، وقواعد العمر، والأوزان حسب الجنسية،
-// وغياب أي تركيبة محظورة (نظارة شمس/وشم وجه)، وتفرد الوجوه.
+// وغياب أي تركيبة محظورة (نظارة شمس/وشم وجه)، وتفرد الوجوه،
+// وتوافق الإصدارين 1 و2، وغياب الظل الثابت #7f4e3d وfeGaussianBlur
+// من مصادر الرسم.
 // تشغيل: node scripts/audit-portraits.js — خروج 0 يعني نجاح كل الفحوص.
-// ملاحظة: هذا التدقيق منطقي (قيم الملامح)، لا بصري؛ المراجعة البشرية
-// للوجوه على أجهزة حقيقية تبقى لمحمد قبل الإطلاق (Checklist §3.6).
+// ملاحظة: هذا التدقيق منطقي (قيم الملامح)، لا بصري؛ المراجعة البصرية
+// تتم عبر صفحة المعرض scripts/generate-portrait-sheet.js ولقطاتها.
+import { readFileSync } from "node:fs";
 import {
   createPortraitAssignment,
   validatePortraitAssignments,
   portraitRegionForPlayer,
-  PORTRAIT_FEATURE_SETS
+  PORTRAIT_FEATURE_SETS,
+  PORTRAIT_LIBRARY_VERSION,
+  PORTRAIT_RENDER_STYLE
 } from "../src/data/player-portrait-catalog.js";
 import { getPortraitProfile } from "../src/ui/player-portrait.js";
+import { WORLD_DATABASE } from "../src/data/world-database.js";
 
 const COUNTRIES = [
   { countryId: "country-eg", country: "مصر" },
@@ -130,6 +136,66 @@ check(
   sets.mouths.includes(profileA.mouth) &&
   sets.accessories.includes(profileA.accessory) &&
   profileA.background === "midfield"
+);
+
+// 8) مكتبة v2: الإصدار 2 والنمط flat للتعيينات الجديدة، ولمعة الشعر حاضرة.
+check(
+  "مكتبة v2: كل التعيينات الجديدة إصدار 2 ونمط flat",
+  PORTRAIT_LIBRARY_VERSION === 2 &&
+  PORTRAIT_RENDER_STYLE === "flat" &&
+  assignments.every((item) => item.portraitVersion === 2 && item.portraitStyle === "flat") &&
+  assignments.every((item) => typeof item.appearance.hairSheen === "boolean"),
+  "version=" + PORTRAIT_LIBRARY_VERSION + " style=" + PORTRAIT_RENDER_STYLE
+);
+
+// 9) توافق رجعي: سجل v1 (إصدار 1 / illustrated-pro) يبقى صالحًا.
+const legacyAssignments = assignments.slice(0, 10).map((item) => ({
+  ...item, portraitVersion: 1, portraitStyle: "illustrated-pro"
+}));
+const legacyValidation = validatePortraitAssignments(legacyAssignments);
+check(
+  "توافق رجعي: سجلات v1 (إصدار 1 / illustrated-pro) مقبولة",
+  legacyValidation.valid,
+  legacyValidation.errors.slice(0, 2).join("; ")
+);
+check(
+  "إصدار غير معروف (99) ما زال مرفوضًا",
+  validatePortraitAssignments([{ ...assignments[0], portraitVersion: 99 }]).valid === false
+);
+
+// 10) إصلاحات v2 الإلزامية في مصادر الرسم: بلا ظل ثابت وبلا blur.
+// (تُفحص أسطر الكود فقط — التعليقات قد تذكر الاسم الممنوع للتوثيق.)
+const portraitSources = [
+  "src/ui/player-portrait.js",
+  "src/ui/portraits/face-geometry.js",
+  "src/ui/portraits/style-flat.js",
+  "src/ui/portraits/style-shaded.js"
+].map((path) => readFileSync(new URL("../" + path, import.meta.url), "utf8"))
+  .join("\n")
+  .split("\n")
+  .filter((line) => !line.trim().startsWith("//"))
+  .join("\n");
+check(
+  "مصادر الرسم بلا لون الظل الثابت #7f4e3d",
+  !portraitSources.toLowerCase().includes("#7f4e3d")
+);
+check(
+  "مصادر الرسم بلا feGaussianBlur",
+  !portraitSources.includes("feGaussianBlur")
+);
+check(
+  "اللحية تُرسم قبل الفم في كلا الستايلين (ترتيب الاستدعاء)",
+  portraitSources.includes("addFacialHair(athlete, profile);") &&
+  portraitSources.indexOf("addFacialHair(athlete, profile);") <
+    portraitSources.indexOf("addMouth(athlete, profile);")
+);
+
+// 11) كل دول قاعدة العالم لها منطقة حقيقية (بلا سقوط على mixed).
+check(
+  "كل دول قاعدة العالم الاثنتي عشرة لها منطقة بورتريه",
+  WORLD_DATABASE.countries.every((country) =>
+    portraitRegionForPlayer({ countryId: country.id }) !== "mixed"),
+  WORLD_DATABASE.countries.length + " دولة"
 );
 
 for (const line of notes) console.log(line);

@@ -32,7 +32,7 @@
   padding: 13px 20px;
   border: 1px solid var(--fa-border);
   border-radius: var(--fa-radius-lg);
-  background: rgba(15, 22, 35, 0.88);
+  background: var(--fa-surface);
   box-shadow: var(--fa-shadow-panel);
   backdrop-filter: blur(18px);
 }
@@ -112,7 +112,7 @@
   padding: 21px 14px 14px;
   border: 1px solid var(--fa-border);
   border-radius: var(--fa-radius-lg);
-  background: rgba(14, 21, 34, .82);
+  background: var(--fa-surface);
   box-shadow: var(--fa-shadow-panel);
 }
 .rebuild-sidebar-heading {
@@ -218,7 +218,7 @@
 @media (max-width: 760px) {
   .rebuild-shell {
     width: min(100% - 24px, 620px);
-    padding: 10px 0 calc(98px + env(safe-area-inset-bottom));
+    padding: 10px 0 16px;
   }
   .rebuild-shell .rebuild-topbar {
     min-height: 62px;
@@ -235,21 +235,19 @@
   .rebuild-layout { display: block; padding-top: 16px; }
   .rebuild-sidebar { display: none; }
   .rebuild-main { padding: 0; }
+  /* واجهة v2: شريط تنقل الموبايل في تدفق الصفحة بعد المحتوى، لا مثبّتًا
+     فوقه — الشريط المثبّت كان يغطي نص البطاقات أثناء التمرير. */
   .rebuild-shell .rebuild-mobile-nav {
-    position: fixed;
-    z-index: 30;
-    right: 12px;
-    left: 12px;
-    bottom: max(8px, env(safe-area-inset-bottom));
+    position: static;
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 2px;
+    margin-top: 16px;
     padding: 8px 6px;
-    border: 1px solid rgba(169,243,107,.2);
+    border: 1px solid var(--fa-border);
     border-radius: 18px;
-    background: rgba(10, 15, 25, .95);
-    box-shadow: 0 14px 42px rgba(0,0,0,.48);
-    backdrop-filter: blur(20px);
+    background: var(--fa-surface);
+    box-shadow: var(--fa-shadow-panel);
   }
   .rebuild-shell .rebuild-mobile-nav-link {
     min-height: 48px;
@@ -279,6 +277,6 @@
   .rebuild-shell .rebuild-mobile-nav {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    background: rgba(10, 15, 25, .98);
+    background: var(--fa-surface);
   }
 }

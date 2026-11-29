@@ -60,17 +60,46 @@ test("portrait profiles expose stable asset metadata without changing football a
     potential: 88,
     age: 20,
     portraitAssetId: "portrait-catalog-test-player",
-    portraitVersion: 1,
-    portraitStyle: "illustrated-pro",
+    portraitVersion: 2,
+    portraitStyle: "flat",
     portraitSeed: 12345
   };
   const profile = getPortraitProfile(player);
   assert.equal(profile.portraitAssetId, player.portraitAssetId);
-  assert.equal(profile.portraitVersion, 1);
-  assert.equal(profile.portraitStyle, "illustrated-pro");
+  assert.equal(profile.portraitVersion, 2);
+  assert.equal(profile.portraitStyle, "flat");
   assert.equal(profile.portraitSeed, 12345);
   assert.equal(player.rating, 74);
   assert.equal(player.potential, 88);
+});
+
+test("portrait profiles keep legacy v1 asset metadata untouched (backward compatibility)", () => {
+  const player = {
+    id: "legacy-v1-player",
+    name: "لاعب قديم",
+    age: 24,
+    portraitAssetId: "portrait-legacy-v1-player",
+    portraitVersion: 1,
+    portraitStyle: "illustrated-pro",
+    portraitSeed: 999
+  };
+  const profile = getPortraitProfile(player);
+  assert.equal(profile.portraitVersion, 1);
+  assert.equal(profile.portraitStyle, "illustrated-pro");
+});
+
+test("portrait profiles default to library version 2 and flat style for new players", () => {
+  const profile = getPortraitProfile({ id: "new-player-defaults", age: 22 });
+  assert.equal(profile.portraitVersion, 2);
+  assert.equal(profile.portraitStyle, "flat");
+  assert.equal(typeof profile.hairSheen, "boolean");
+  assert.equal(profile.wrinkles, false);
+});
+
+test("portrait profiles mark wrinkles for 35+ players only", () => {
+  assert.equal(getPortraitProfile({ id: "age-38-player", age: 38 }).wrinkles, true);
+  assert.equal(getPortraitProfile({ id: "age-34-player", age: 34 }).wrinkles, false);
+  assert.equal(getPortraitProfile({ id: "age-17-player", age: 17 }).wrinkles, false);
 });
 
 test("portrait profile derives missing phase-3 features deterministically from the seed", () => {

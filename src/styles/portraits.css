@@ -1,0 +1,35 @@
+/* بورتريهات «وَكِيل» v2 — قواعد يملكها المنفذ C.
+   القواعد الأساسية للغلاف (.player-portrait و.portrait-svg و.portrait-athlete
+   وحركة portrait-idle) باقية في base.css / rebuild-screens.css؛ هنا فقط
+   ما يخص ستايلي v2 وبطاقة مهام «النهاردة» الصغيرة. */
+
+/* الستايل المظلل: تشبّع طفيف يعوّض التدرج الشعاعي على الخلفيات الفاتحة. */
+.player-portrait[data-render-style="shaded"] .portrait-svg {
+  filter: saturate(1.06) contrast(1.02);
+}
+
+/* بورتريه مميز (ملف اللاعب): يكبّر قليلًا بلا قصّ للرأس أو الرقم. */
+.player-portrait.is-featured .portrait-svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* بطاقة «مهامك» الصغيرة في «النهاردة» — تحل محل قسم عمليات المسيرة
+   القديم الكامل: 3 مهام كحد أقصى، وزر إنجاز لكل مهمة، ورابط سجل الأحداث.
+   صفوف المهام وأزرارها معرّفة في base.css (.career-task-row وغيرها). */
+.today-tasks-card {
+  display: grid;
+  gap: 10px;
+}
+
+.today-tasks-card .career-task-list {
+  display: grid;
+  gap: 8px;
+}
+
+.today-tasks-empty {
+  margin: 0;
+  color: var(--fa-muted, #6b7280);
+  font-size: 12px;
+  line-height: 1.7;
+}

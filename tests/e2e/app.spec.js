@@ -71,27 +71,36 @@ test.describe("Desktop experience", () => {
   test("shows the dashboard reference and desktop navigation", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator(".dashboard-intro")).toBeVisible();
-    await expect(page.locator(".dashboard-agency-card")).toBeVisible();
-    await expect(page.locator(".dashboard-day-card")).toBeVisible();
-    await expect(page.locator(".dashboard-quick-action")).toHaveCount(3);
+    await expect(page.locator(".dashboard-heading")).toHaveText("صباح الخير يا وكيل");
+    // v2: «النهاردة» 5 أقسام فقط — بطاقة «اعمل إيه دلوقتي» وبطاقة الإرشاد
+    // بدل بطاقتي الوكالة/اليوم والاختصارات الثلاثة.
     await expect(page.locator(".dashboard-journey-card")).toBeVisible();
-    await expect(page.locator(".dashboard-journey-card")).toContainText("أنت وكيل لاعبين، مش مدير فني");
-    await expect(page.locator(".dashboard-journey-card")).toContainText("اكتشف موهبة");
+    await expect(page.locator(".v2-onboarding")).toBeVisible();
+    await expect(page.locator(".v2-onboarding-title")).toContainText("3 خطوات لأول عميل");
+    await expect(page.locator(".dashboard-quick-action")).toHaveCount(0);
     await expect(page.locator(".home-menu-grid .home-tile")).toHaveCount(0);
     await expect(page.locator(".sidebar")).toBeVisible();
     await expect(page.locator(".mobile-nav")).toBeHidden();
     await hasNoHorizontalOverflow(page);
   });
-  
-  test("guides a new agent to scouting as the first gameplay action", async ({ page }) => {
+
+  test("starts the first scouting mission from the guided first step", async ({ page }) => {
     await page.goto("/");
-    const firstAction = page.getByRole("button", { name: "ابدأ بعثة كشف" });
+    // الخطوة 1 في بطاقة الإرشاد («ابدأ من هنا») تبدأ أول بعثة مباشرة
+    // من «النهاردة» بإعدادات جاهزة، بلا انتقال لشاشة أخرى.
+    const firstAction = page.locator(".v2-onboarding-step").first().getByRole("button", { name: "ابعت أول كشاف" });
     await expect(firstAction).toBeVisible();
     await firstAction.click();
-    await expect(page.locator(".main-stage h1.page-title")).toHaveText("الكشافون");
+    // بعد بدء البعثة تُعلَّم الخطوة ✓ وتتحول بطاقة «اعمل إيه دلوقتي»
+    // لحالة البعثة الجارية.
+    await expect(page.locator(".v2-onboarding-step.is-done").first()).toBeVisible();
+    await expect(page.locator(".dashboard-journey-card")).toContainText("بعثة");
   });
 
   test("keeps all six workspaces within every supported viewport width", async ({ page }) => {
+    // 28 تنقّلًا كاملًا (7 شاشات × 4 عروض)؛ في Firefox تحت حمل متوازٍ
+    // يقترب زمنها من 60 ثانية — المهلة الافتراضية لا تكفي.
+    test.setTimeout(120_000);
     await page.goto("/");
     const viewports = [
       { width: 320, height: 800 },
@@ -99,7 +108,7 @@ test.describe("Desktop experience", () => {
       { width: 768, height: 900 },
       { width: 1440, height: 960 }
     ];
-    const screens = ["اللاعبون", "الكشافون", "المباريات", "الانتقالات", "الوكالة", "التقويم", "اليوم"];
+    const screens = ["دوّر على لاعب", "ابعت كشاف", "ماتشات عملائي", "انقل عميلك", "وكالتي وعملائي", "مواعيدي وعقودي", "النهاردة"];
 
     for (const viewport of viewports) {
       await page.setViewportSize(viewport);
@@ -127,7 +136,7 @@ test.describe("Desktop experience", () => {
 
   test("shows a live transfer window instead of demo market cards", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "الانتقالات");
+    await navigateTo(page, "انقل عميلك");
     await expect(page.locator(".transfer-window-card")).toContainText("الصيفية");
     await expect(page.locator(".market-preview-notice")).toHaveCount(0);
     await expect(page.locator(".transfer-empty-clients")).toBeVisible();
@@ -137,18 +146,18 @@ test.describe("Desktop experience", () => {
   test("navigates through all seven primary screens", async ({ page }) => {
     await page.goto("/");
     const screens = [
-      ["اللاعبون", "قاعدة اللاعبين"],
-      ["الكشافون", "الكشافون"],
-      ["المباريات", "المباريات وتطور اللاعبين"],
-      ["الانتقالات", "سوق الانتقالات"],
-      ["الوكالة", "الوكالة"],
-      ["التقويم", "التقويم والمواسم"],
-      ["اليوم", "وكالتك الجديدة"]
+      ["دوّر على لاعب", "قاعدة اللاعبين"],
+      ["ابعت كشاف", "الكشافون"],
+      ["ماتشات عملائي", "المباريات وتطور اللاعبين"],
+      ["انقل عميلك", "انقل عميلك"],
+      ["وكالتي وعملائي", "الوكالة"],
+      ["مواعيدي وعقودي", "مواعيدي وعقودي"],
+      ["النهاردة", "وكالتك الجديدة"]
     ];
 
     for (const [navLabel, heading] of screens) {
       await navigateTo(page, navLabel);
-      if (navLabel === "اليوم") {
+      if (navLabel === "النهاردة") {
         await expect(page.locator(".agent-name")).toHaveText(heading);
       } else {
         await expect(page.locator(".main-stage h1.page-title")).toHaveText(heading);
@@ -166,7 +175,7 @@ test.describe("Desktop experience", () => {
     expect(firstSave.meta.version).toBe(9);
     expect(firstSave.world.football.fixtures.length).toBeGreaterThan(0);
 
-    await navigateTo(page, "المباريات");
+    await navigateTo(page, "ماتشات عملائي");
     await expect(page.locator(".football-screen")).toBeVisible();
     await expect(page.locator(".football-fixture-card")).toHaveCount(12);
     await page.getByLabel("اختيار المسابقة للترتيب").selectOption("competition-eg-premier");
@@ -184,11 +193,11 @@ test.describe("Desktop experience", () => {
     expect(yassin.trainingFocus).toBe("attacking");
     expect(yassin.trainingIntensity).toBe("intense");
 
-    await navigateTo(page, "اليوم");
+    await navigateTo(page, "النهاردة");
     for (let day = 0; day < 3; day += 1) {
       await page.locator(".day-advance-button").click();
     }
-    await navigateTo(page, "المباريات");
+    await navigateTo(page, "ماتشات عملائي");
     await expect(page.locator(".football-result-row").first()).toBeVisible();
     // Confirm the match simulation, then clear any simulated injury so the
     // following Monday session is deterministic and tests training in isolation.
@@ -203,11 +212,11 @@ test.describe("Desktop experience", () => {
     }, matchdaySave);
     await page.reload();
 
-    await navigateTo(page, "اليوم");
+    await navigateTo(page, "النهاردة");
     for (let day = 0; day < 2; day += 1) {
       await page.locator(".day-advance-button").click();
     }
-    await navigateTo(page, "المباريات");
+    await navigateTo(page, "ماتشات عملائي");
     const playedSave = await page.evaluate(() => JSON.parse(localStorage.getItem("football-agent.save")));
     const updatedYassin = playedSave.world.football.playerDevelopment.players
       .find((player) => player.playerId === "demo-yassin-adel");
@@ -215,12 +224,12 @@ test.describe("Desktop experience", () => {
       session.playerId === "demo-yassin-adel" && session.date === "2026-07-06"
     )).toBe(true);
 
-    await navigateTo(page, "اللاعبون");
+    await navigateTo(page, "دوّر على لاعب");
     const yassinCard = page.locator('.player-card[data-player-id="demo-yassin-adel"]');
     await expect(yassinCard.locator(".player-rating strong")).toHaveText(String(Math.round(updatedYassin.rating)));
 
     const standingsTable = page.locator(".football-standings-table");
-    await navigateTo(page, "المباريات");
+    await navigateTo(page, "ماتشات عملائي");
     await page.getByLabel("اختيار المسابقة للترتيب").selectOption("competition-eg-premier");
     await expect(page.locator(".football-standings-table")).toContainText("الأهلي");
     await expect(page.locator(".football-standings-table")).toContainText("الزمالك");
@@ -229,7 +238,7 @@ test.describe("Desktop experience", () => {
 
   test("negotiates and signs a player representation contract", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "الوكالة");
+    await navigateTo(page, "وكالتي وعملائي");
     await expect(page.locator(".representation-prospect-card")).toHaveCount(48);
 
     await page.locator(".representation-prospect-card").first().locator(".representation-offer-button").click();
@@ -274,7 +283,7 @@ test.describe("Desktop experience", () => {
 
   test("supports a second player counter and an agency counter before signing", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "الوكالة");
+    await navigateTo(page, "وكالتي وعملائي");
     await page.locator(".representation-prospect-card").first().locator(".representation-offer-button").click();
     const offerModal = page.locator(".modal-overlay");
     await offerModal.getByLabel("نسبة العمولة").selectOption("15");
@@ -311,7 +320,7 @@ test.describe("Desktop experience", () => {
 
   test("renews a player's contract in the final 90 days without replacing the original mandate", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "الوكالة");
+    await navigateTo(page, "وكالتي وعملائي");
     await page.locator(".representation-prospect-card").first().locator(".representation-offer-button").click();
     const offerModal = page.locator(".modal-overlay");
     await offerModal.getByLabel("نسبة العمولة").selectOption("15");
@@ -329,7 +338,7 @@ test.describe("Desktop experience", () => {
       localStorage.setItem("football-agent.save", JSON.stringify(snapshot));
     }, nearExpirySave);
     await page.reload();
-    await navigateTo(page, "الوكالة");
+    await navigateTo(page, "وكالتي وعملائي");
     await expect(page.locator(".representation-renew-button")).toBeVisible();
     await page.locator(".representation-renew-button").click();
 
@@ -357,7 +366,7 @@ test.describe("Desktop experience", () => {
 
   test("manages player messages, scheduled meetings and relationship outcomes", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "الوكالة");
+    await navigateTo(page, "وكالتي وعملائي");
     await page.locator(".representation-prospect-card").first().locator(".representation-offer-button").click();
     const offerModal = page.locator(".modal-overlay");
     await expect(offerModal.getByLabel("نوع التمثيل")).toBeVisible();
@@ -384,7 +393,7 @@ test.describe("Desktop experience", () => {
       localStorage.setItem("football-agent.save", JSON.stringify(snapshot));
     }, afterReply);
     await page.reload();
-    await navigateTo(page, "الوكالة");
+    await navigateTo(page, "وكالتي وعملائي");
     saved = await page.evaluate(() => JSON.parse(localStorage.getItem("football-agent.save")));
     const repliedMessage = saved.agency.representation.interactions.find((item) => item.id === message.id);
     expect(repliedMessage.status).toBe("resolved");
@@ -410,7 +419,7 @@ test.describe("Desktop experience", () => {
       localStorage.setItem("football-agent.save", JSON.stringify(snapshot));
     }, atMeeting);
     await page.reload();
-    await navigateTo(page, "الوكالة");
+    await navigateTo(page, "وكالتي وعملائي");
     await page.locator(".representation-meeting-complete-button").click();
     const outcomeModal = page.locator(".modal-overlay");
     await outcomeModal.getByLabel("نتيجة الاجتماع").selectOption("positive");
@@ -426,7 +435,7 @@ test.describe("Desktop experience", () => {
 
   test("opens a consolidated client dossier with contract terms and relationship history", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "الوكالة");
+    await navigateTo(page, "وكالتي وعملائي");
     await page.locator(".representation-prospect-card").first().locator(".representation-offer-button").click();
     const offerModal = page.locator(".modal-overlay");
     await offerModal.getByLabel("نسبة العمولة").selectOption("15");
@@ -462,13 +471,12 @@ test.describe("Desktop experience", () => {
 
   test("shows consistent expanded world coverage across player and scouting screens", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "اللاعبون");
+    await navigateTo(page, "دوّر على لاعب");
 
-    const metrics = page.locator(".players-screen .world-metrics .metric-card");
-    await expect(metrics).toHaveCount(7);
-    await expect(metrics.filter({ hasText: "المسابقات" }).locator(".metric-value")).toHaveText(String(WORLD_DATABASE.competitions.length));
-    await expect(metrics.filter({ hasText: "أصول الصور" }).locator(".metric-value")).toHaveText("48");
-    await expect(metrics.filter({ hasText: "قوائم الأندية" }).locator(".metric-value")).toHaveText("432");
+    // v2: شبكة الإحصاءات الكثيفة أُزيلت من أعلى «اللاعبون» — تبقى
+    // بطاقات اللاعبين الـ 48 وشعارات أنديتهم.
+    await expect(page.locator(".players-screen .world-metrics")).toHaveCount(0);
+    await expect(page.locator(".player-card")).toHaveCount(48);
     await expect(page.locator(".player-card .club-crest")).toHaveCount(48);
 
     const crests = await page.locator(".player-card .club-crest").evaluateAll((items) => items.map((item) => ({
@@ -481,14 +489,14 @@ test.describe("Desktop experience", () => {
     expect(crests.every((item) => /^#[0-9a-f]{6}$/i.test(item.color))).toBe(true);
     expect(crests.every((item) => item.pathCount >= 2 && item.label.includes("ليس الشعار الرسمي"))).toBe(true);
 
-    await navigateTo(page, "الكشافون");
+    await navigateTo(page, "ابعت كشاف");
     await expect(page.locator(".scout-banner")).toContainText("من 12 دولة");
   });
 
   test("renders distinct SVG player portraits and reuses them in player details", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/");
-    await navigateTo(page, "اللاعبون");
+    await navigateTo(page, "دوّر على لاعب");
 
     const portraits = page.locator(".player-card .player-portrait");
     await expect(portraits).toHaveCount(48);
@@ -508,7 +516,7 @@ test.describe("Desktop experience", () => {
     expect(new Set(profiles.map((profile) => profile.hair)).size).toBeGreaterThanOrEqual(4);
     expect(new Set(profiles.map((profile) => profile.kit)).size).toBe(4);
     expect(new Set(profiles.map((profile) => profile.assetId)).size).toBe(48);
-    expect(profiles.every((profile) => profile.assetId.startsWith("portrait-") && profile.assetVersion === "1")).toBe(true);
+    expect(profiles.every((profile) => profile.assetId.startsWith("portrait-") && profile.assetVersion === "2")).toBe(true);
     expect(profiles.every((profile) => profile.paths >= 10)).toBe(true);
 
     const firstCard = page.locator(".player-card").first();
@@ -534,7 +542,7 @@ test.describe("Desktop experience", () => {
 
   test("opens a player profile and restores focus after Escape", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "اللاعبون");
+    await navigateTo(page, "دوّر على لاعب");
     const trigger = page.locator(".player-card").first().getByRole("button", { name: "ملف اللاعب" });
     await trigger.focus();
     await trigger.click();
@@ -553,7 +561,7 @@ test.describe("Desktop experience", () => {
 
   test("uses destination-league transfer windows instead of the shared calendar", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "الوكالة");
+    await navigateTo(page, "وكالتي وعملائي");
     await page.locator(".representation-prospect-card").first().locator(".representation-offer-button").click();
     const modal = page.locator(".modal-overlay");
     await modal.getByLabel("نسبة العمولة").selectOption("15");
@@ -581,7 +589,7 @@ test.describe("Desktop experience", () => {
       localStorage.setItem("football-agent.save", JSON.stringify(nextSave));
     }, prepared);
     await page.reload();
-    await navigateTo(page, "الانتقالات");
+    await navigateTo(page, "انقل عميلك");
 
     await expect(page.locator(".transfer-window-card")).toHaveClass(/is-open/);
     const destinationSelect = page.getByLabel("النادي المستهدف");
@@ -594,7 +602,7 @@ test.describe("Desktop experience", () => {
 
   test("offers a fee-free permanent contract and blocks loans for free agents", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "الوكالة");
+    await navigateTo(page, "وكالتي وعملائي");
     await page.locator(".representation-prospect-card").first().locator(".representation-offer-button").click();
     const modal = page.locator(".modal-overlay");
     await modal.getByLabel("نسبة العمولة").selectOption("15");
@@ -618,7 +626,7 @@ test.describe("Desktop experience", () => {
       localStorage.setItem("football-agent.save", JSON.stringify(nextSave));
     }, save);
     await page.reload();
-    await navigateTo(page, "الانتقالات");
+    await navigateTo(page, "انقل عميلك");
 
     const dealType = page.getByLabel("نوع الصفقة");
     await expect(dealType.locator('option[value="loan"]')).toBeDisabled();
@@ -637,7 +645,7 @@ test.describe("Desktop experience", () => {
 
   test("shows the live transfer workspace and empty deal history", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "الانتقالات");
+    await navigateTo(page, "انقل عميلك");
     await expect(page.locator(".transfer-window-card")).toBeVisible();
     await expect(page.locator(".transfer-proposal-panel")).toBeVisible();
     await expect(page.locator(".transfer-list-panel")).toBeVisible();
@@ -648,7 +656,7 @@ test.describe("Desktop experience", () => {
 
   test("completes a permanent transfer from an active agency mandate", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "الوكالة");
+    await navigateTo(page, "وكالتي وعملائي");
     await page.locator(".representation-prospect-card").first().locator(".representation-offer-button").click();
     const modal = page.locator(".modal-overlay");
     await modal.getByLabel("نسبة العمولة").selectOption("15");
@@ -661,7 +669,7 @@ test.describe("Desktop experience", () => {
     expect(saved.agency.clients).toHaveLength(1);
     const playerId = saved.agency.clients[0];
 
-    await navigateTo(page, "الانتقالات");
+    await navigateTo(page, "انقل عميلك");
     await expect(page.locator(".transfer-proposal-form")).toBeVisible();
     await expect(page.getByLabel("لاعب الانتقال")).toHaveValue(playerId);
     await expect(page.locator(".transfer-finance-panel")).toBeVisible();
@@ -709,7 +717,7 @@ test.describe("Desktop experience", () => {
     const destinationName = WORLD_DATABASE.clubs.find((club) =>
       club.id === saved.world.transfers.moves[0].toClubId
     ).nameAr;
-    await navigateTo(page, "اللاعبون");
+    await navigateTo(page, "دوّر على لاعب");
     const playerCard = page.locator('.player-card[data-player-id="' + playerId + '"]');
     await expect(playerCard).toContainText(destinationName);
     await playerCard.getByRole("button", { name: "ملف اللاعب" }).click();
@@ -719,7 +727,7 @@ test.describe("Desktop experience", () => {
 
   test("exercises an agreed loan purchase and converts it into a permanent transfer", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "الوكالة");
+    await navigateTo(page, "وكالتي وعملائي");
     await page.locator(".representation-prospect-card").first().locator(".representation-offer-button").click();
     const modal = page.locator(".modal-overlay");
     await modal.getByLabel("نسبة العمولة").selectOption("15");
@@ -730,7 +738,7 @@ test.describe("Desktop experience", () => {
 
     let saved = await page.evaluate(() => JSON.parse(localStorage.getItem("football-agent.save")));
     const playerId = saved.agency.clients[0];
-    await navigateTo(page, "الانتقالات");
+    await navigateTo(page, "انقل عميلك");
     await page.getByLabel("نوع الصفقة").selectOption("loan");
     await page.getByLabel("بند أحقية الشراء / الشراء الإلزامي (€)").fill("500000");
     await page.getByLabel("مدة الإعارة").selectOption("6");
@@ -765,7 +773,7 @@ test.describe("Desktop experience", () => {
     await expect(playerMoveRows.filter({ hasText: "انتقال نهائي" })).toContainText(loan.playerName);
 
     const destinationName = WORLD_DATABASE.clubs.find((club) => club.id === permanentMove.toClubId).nameAr;
-    await navigateTo(page, "المباريات");
+    await navigateTo(page, "ماتشات عملائي");
     const trainingPlayerOption = page.getByLabel("لاعب خطة التدريب")
       .locator("option", { hasText: loan.playerName });
     await expect(trainingPlayerOption).toContainText(destinationName);
@@ -774,7 +782,7 @@ test.describe("Desktop experience", () => {
 
   test("requires an active representation contract before offering a transfer", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "الانتقالات");
+    await navigateTo(page, "انقل عميلك");
     await expect(page.locator(".transfer-empty-clients")).toContainText("عقد تمثيل نشط");
     await expect(page.locator(".transfer-proposal-form")).toHaveCount(0);
     await expect(page.locator(".market-card, .market-preview-notice")).toHaveCount(0);
@@ -788,7 +796,7 @@ test.describe("Mobile experience", () => {
 
   test("keeps the representation offer form usable on mobile", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "الوكالة");
+    await navigateTo(page, "وكالتي وعملائي");
     await expect(page.locator(".representation-prospect-grid")).toBeVisible();
     await page.locator(".representation-prospect-card").first().locator(".representation-offer-button").click();
     await expect(page.getByLabel("نسبة العمولة")).toBeVisible();
@@ -798,7 +806,7 @@ test.describe("Mobile experience", () => {
 
   test("keeps the transfer proposal form usable on mobile after signing a mandate", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "الوكالة");
+    await navigateTo(page, "وكالتي وعملائي");
     await page.locator(".representation-prospect-card").first().locator(".representation-offer-button").click();
     const modal = page.locator(".modal-overlay");
     await modal.getByLabel("نسبة العمولة").selectOption("15");
@@ -807,7 +815,7 @@ test.describe("Mobile experience", () => {
     await page.locator(".representation-evaluate-button").click();
     await page.locator(".representation-accept-button").click();
 
-    await navigateTo(page, "الانتقالات");
+    await navigateTo(page, "انقل عميلك");
     await expect(page.locator(".transfer-proposal-form")).toBeVisible();
     await expect(page.getByLabel("لاعب الانتقال")).toBeVisible();
     await expect(page.getByLabel("النادي المستهدف")).toBeVisible();
@@ -817,7 +825,7 @@ test.describe("Mobile experience", () => {
 
   test("searches the agency prospect pool without changing its source data", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "الوكالة");
+    await navigateTo(page, "وكالتي وعملائي");
     await expect(page.locator(".representation-prospect-card")).toHaveCount(48);
     const search = page.getByRole("searchbox", { name: "البحث عن لاعب لضمّه" });
     await search.fill("ياسين");
@@ -833,7 +841,7 @@ test.describe("Mobile experience", () => {
   test("respects the operating system reduced-motion preference", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
-    await navigateTo(page, "اللاعبون");
+    await navigateTo(page, "دوّر على لاعب");
     const athlete = page.locator(".player-portrait .portrait-athlete").first();
     await expect(athlete).toBeVisible();
     const animationName = await athlete.evaluate((element) => getComputedStyle(element).animationName);
@@ -844,7 +852,8 @@ test.describe("Mobile experience", () => {
     await page.goto("/");
     await expect(page.locator(".mobile-nav")).toBeVisible();
     await expect(page.locator(".sidebar")).toBeHidden();
-    await expect(page.locator(".dashboard-quick-action")).toHaveCount(3);
+    // v2: الاختصارات الثلاثة أُزيلت من «النهاردة» — لا اختصارات قديمة.
+    await expect(page.locator(".dashboard-quick-action")).toHaveCount(0);
     await expect(page.locator(".home-menu-grid .home-tile")).toHaveCount(0);
     await hasNoHorizontalOverflow(page);
   });
@@ -858,7 +867,7 @@ test.describe("Mobile experience", () => {
 
   test("filters players and provides a useful empty state with reset", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "اللاعبون");
+    await navigateTo(page, "دوّر على لاعب");
     const search = page.getByRole("searchbox", { name: "البحث عن لاعب" });
 
     await search.fill("ياسين");
@@ -874,7 +883,7 @@ test.describe("Mobile experience", () => {
 
   test("filters the player library by role and nationality and supports sorting", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "اللاعبون");
+    await navigateTo(page, "دوّر على لاعب");
     const role = page.getByLabel("تصفية حسب مركز اللاعب");
     const country = page.getByLabel("تصفية حسب الجنسية");
     const league = page.getByLabel("تصفية حسب الدوري");
@@ -903,7 +912,7 @@ test.describe("Mobile experience", () => {
 
   test("opens a complete player dossier and starts a representation offer from the profile", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "اللاعبون");
+    await navigateTo(page, "دوّر على لاعب");
     await page.getByRole("searchbox", { name: "البحث عن لاعب" }).fill("ياسين عادل");
     await page.locator(".player-card").getByRole("button", { name: "ملف اللاعب" }).click();
 
@@ -925,7 +934,7 @@ test.describe("Mobile experience", () => {
 
   test("filters scouting candidates and persists the watchlist", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "الكشافون");
+    await navigateTo(page, "ابعت كشاف");
     const roleFilter = page.getByLabel("تصفية حسب المركز");
     await roleFilter.selectOption("هجوم");
     await expect(page.locator(".player-card")).toHaveCount(12);
@@ -944,7 +953,7 @@ test.describe("Mobile experience", () => {
     expect(savedIds).toContain("demo-yassin-adel");
 
     await page.reload();
-    await navigateTo(page, "الكشافون");
+    await navigateTo(page, "ابعت كشاف");
     const restoredFollow = page.locator(".player-card").filter({ hasText: "ياسين عادل" }).locator(".watch-button");
     await expect(restoredFollow).toBeDisabled();
     await expect(restoredFollow).toHaveAttribute("aria-pressed", "true");
@@ -957,7 +966,7 @@ test.describe("Mobile experience", () => {
     // التشغيل المتوازي. المهلة الأطول هنا للتدفق ده بس، مش لكل المجموعة.
     test.setTimeout(120_000);
     await page.goto("/");
-    await navigateTo(page, "الكشافون");
+    await navigateTo(page, "ابعت كشاف");
     await page.getByRole("button", { name: /إطلاق بعثة كشف/ }).click();
 
     await page.getByLabel("مستوى البعثة").selectOption("local");
@@ -976,7 +985,7 @@ test.describe("Mobile experience", () => {
     expect(started.world.scouting.activeMissions[0].targetCount).toBe(1);
     expect(started.world.scouting.reports).toHaveLength(0);
 
-    await navigateTo(page, "اليوم");
+    await navigateTo(page, "النهاردة");
     await page.locator(".week-advance-button").click();
 
     const completed = await page.evaluate(() => JSON.parse(localStorage.getItem("football-agent.save")));
@@ -988,7 +997,7 @@ test.describe("Mobile experience", () => {
     expect(completed.world.scouting.observations).toHaveLength(1);
     expect(completed.world.scouting.observations[0].sourceIds).toEqual(["academy"]);
 
-    await navigateTo(page, "الكشافون");
+    await navigateTo(page, "ابعت كشاف");
     await expect(page.getByRole("button", { name: "عرض التقرير" })).toBeVisible();
     await page.getByRole("button", { name: "عرض التقرير" }).click();
     const reportDialog = page.getByRole("dialog", { name: "تقرير الكشافين" });
@@ -1014,7 +1023,7 @@ test.describe("Mobile experience", () => {
     expect(trackedSave.agency.talentPipeline.entries[0].note).toBe("مراجعة اللاعب بعد التقرير الأول");
 
     // Assign an active scout and verify the agency workload panel.
-    await navigateTo(page, "الوكالة");
+    await navigateTo(page, "وكالتي وعملائي");
     await expect(page.locator(".talent-staff-panel")).toBeVisible();
     await expect(page.locator(".talent-staff-card")).toHaveCount(4);
     await page.locator(".talent-pipeline-manage-button").click();
@@ -1112,7 +1121,7 @@ test.describe("Mobile experience", () => {
     expect(closedProspectTask.status).toBe("completed");
     expect(closedProspectTask.completionReason).toBe("contract-signed");
 
-    await navigateTo(page, "الوكالة");
+    await navigateTo(page, "وكالتي وعملائي");
     await expect(page.locator(".agency-screen")).toBeVisible();
     await expect(page.locator(".talent-pipeline-panel")).toBeVisible();
     await expect(page.locator(".talent-pipeline-panel .representation-heading > .representation-count")).toHaveText("1 ملف موحّد");
@@ -1128,12 +1137,12 @@ test.describe("Mobile experience", () => {
     await expect(signedClientDossier.getByRole("heading", { name: "الرسائل والاجتماعات" })).toBeVisible();
     await page.keyboard.press("Escape");
     await page.reload();
-    await navigateTo(page, "الوكالة");
+    await navigateTo(page, "وكالتي وعملائي");
     await expect(page.locator(".talent-pipeline-card")).toHaveCount(1);
     await expect(page.locator(".talent-pipeline-note")).toHaveText("مراجعة اللاعب بعد التقرير الأول");
 
     await page.reload();
-    await navigateTo(page, "الوكالة");
+    await navigateTo(page, "وكالتي وعملائي");
 
     // The contract handoff releases scout ownership and closes pre-contract
     // follow-up; the signed client remains in the unified agency pipeline.
@@ -1235,9 +1244,10 @@ test.describe("Mobile experience", () => {
     expect(saved.world.inbox[0].eventId).toBe(saved.world.events[0].id);
     expect(saved.world.tasks[0].status).toBe("open");
 
-    await expect(page.locator(".career-operations")).toBeVisible();
-    await expect(page.getByText("الإحاطة الأسبوعية للوكالة").first()).toBeVisible();
-    await page.locator(".task-complete-button").click();
+    // v2: قسم عمليات المسيرة القديم أُلغي من «اليوم» — المهام بطاقة
+    // صغيرة (.today-tasks-card) والبريد بزر «البريد» في شاشة «اليوم».
+    await expect(page.locator(".today-tasks-card")).toBeVisible();
+    await page.locator(".task-complete-button").first().click();
     saved = await page.evaluate(() => JSON.parse(localStorage.getItem("football-agent.save")));
     expect(saved.world.tasks[0].status).toBe("completed");
     expect(saved.world.tasks[0].completedDate).toBe("2026-07-06");
@@ -1250,15 +1260,21 @@ test.describe("Mobile experience", () => {
       read: false
     }));
 
-    await page.locator(".message-read-button").last().click();
+    await page.locator(".wakil-inbox-button").click();
+    const inboxDialog = page.getByRole("dialog", { name: "صندوق الوارد" });
+    await expect(inboxDialog).toBeVisible();
+    await expect(inboxDialog.getByText("الإحاطة الأسبوعية للوكالة").first()).toBeVisible();
+    await inboxDialog.locator(".message-read-button").last().click();
     saved = await page.evaluate(() => JSON.parse(localStorage.getItem("football-agent.save")));
     expect(saved.world.inbox[0].read).toBe(true);
     expect(saved.world.inbox.some((message) =>
       message.eventId === completionEvent.id && message.read === false
     )).toBe(true);
+    await page.keyboard.press("Escape");
     await page.reload();
-    await expect(page.locator(".career-operations")).toBeVisible();
-    await expect(page.getByText("تمت القراءة")).toBeVisible();
+    await expect(page.locator(".today-tasks-card")).toBeVisible();
+    await page.locator(".wakil-inbox-button").click();
+    await expect(page.getByRole("dialog", { name: "صندوق الوارد" }).getByText("تمت القراءة").first()).toBeVisible();
     await hasNoHorizontalOverflow(page);
   });
 
@@ -1355,7 +1371,7 @@ test.describe("Career operations follow-up", () => {
       localStorage.setItem("football-agent.save", JSON.stringify(save));
     });
     await page.reload();
-    await page.getByRole("button", { name: "عرض السجل الكامل" }).click();
+    await page.locator(".today-tasks-card").getByRole("button", { name: "السجل", exact: true }).click();
 
     const dialog = page.getByRole("dialog", { name: "سجل الأحداث" });
     await expect(dialog.locator(".event-history-row")).toHaveCount(9);
@@ -1384,7 +1400,7 @@ test.describe("Career operations follow-up", () => {
     });
     await page.reload();
     await page.locator(".day-advance-button").click();
-    await page.getByRole("button", { name: "عرض السجل الكامل" }).click();
+    await page.locator(".today-tasks-card").getByRole("button", { name: "السجل", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "سجل الأحداث" });
     await expect(dialog).toBeVisible();
 
@@ -1486,11 +1502,16 @@ test.describe("Annual career calendar", () => {
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("football-agent.save")));
     expect(saved.world.currentDate).toBe("2026-07-01");
     expect(saved.world.events.some((event) => event.type === "season-opening")).toBe(true);
-    await expect(page.locator(".career-calendar-panel")).toBeVisible();
-    await expect(page.getByText("انطلاق موسم جديد").first()).toBeVisible();
+    // v2: لوحة تقويم الموسم القديمة أُلغيت من «اليوم» — حدث افتتاح
+    // الموسم يظهر في سجل الأحداث (زر «السجل» في بطاقة المهام).
+    await expect(page.locator(".today-tasks-card")).toBeVisible();
+    await page.locator(".today-tasks-card").getByRole("button", { name: "السجل", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "سجل الأحداث" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("انطلاق موسم جديد").first()).toBeVisible();
   });
 
-  test("opens the next-year calendar and displays the season milestones", async ({ page }) => {
+  test("shows the nearest season milestone in the calendar upcoming list", async ({ page }) => {
     await page.goto("/");
     await page.locator('button[aria-label="حفظ المسيرة"]').click();
     await page.evaluate(() => {
@@ -1500,13 +1521,14 @@ test.describe("Annual career calendar", () => {
     });
     await page.reload();
 
-    await page.getByRole("button", { name: "عرض تقويم السنة القادمة" }).click();
-    const dialog = page.getByRole("dialog", { name: "تقويم الوكالة — السنة القادمة" });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByText("مراجعة جاهزية الموسم").first()).toBeVisible();
-    await expect(dialog.getByText("مراجعة منتصف الموسم").first()).toBeVisible();
-    await expect(dialog.getByText("تقييم نهاية الموسم").first()).toBeVisible();
-    await expect(dialog.getByText("ختام الموسم").first()).toBeVisible();
+    // v2: مودال «تقويم الوكالة — السنة القادمة» لم يعد له زر في «اليوم»،
+    // وقائمة «اللي جاي» في تبويب «التقويم» تعرض أول 10 أحداث قادمة فقط
+    // (الإحاطات الأسبوعية تملؤها) — أقرب معلم موسمي يظهر فيها، وباقي
+    // المعالم مغطاة باختبارات الوحدة (tests/career-calendar.test.js).
+    // يحتاج تبويب «التقويم» زرًا لعرض السنة كاملة (ملف المنفذ B).
+    await navigateTo(page, "مواعيدي وعقودي");
+    const upcoming = page.locator(".wakil-upcoming-list");
+    await expect(upcoming.getByText("مراجعة جاهزية الموسم").first()).toBeVisible();
     await hasNoHorizontalOverflow(page);
   });
 });
@@ -1548,7 +1570,7 @@ test.describe("Inbox archive", () => {
       localStorage.setItem("football-agent.save", JSON.stringify(save));
     });
     await page.reload();
-    await page.getByRole("button", { name: "عرض كل الرسائل" }).click();
+    await page.locator(".wakil-inbox-button").click();
 
     const dialog = page.getByRole("dialog", { name: "صندوق الوارد" });
     await expect(dialog).toBeVisible();
@@ -1577,7 +1599,7 @@ test.describe("Inbox archive", () => {
 
   test("assigns a specialist scout and persists experience after the report", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "الكشافون");
+    await navigateTo(page, "ابعت كشاف");
     await expect(page.locator(".scout-staff-card:not(.scout-recruit-card)")).toHaveCount(4);
 
     await page.getByRole("button", { name: /إطلاق بعثة كشف/ }).click();
@@ -1592,7 +1614,7 @@ test.describe("Inbox archive", () => {
     expect(started.world.scouting.activeMissions[0].scoutId).toBe("scout-north-africa");
     expect(started.world.scouting.activeMissions[0].accuracy).toBeGreaterThan(0.62);
 
-    await navigateTo(page, "اليوم");
+    await navigateTo(page, "النهاردة");
     await page.locator(".week-advance-button").click();
 
     const completed = await page.evaluate(() => JSON.parse(localStorage.getItem("football-agent.save")));
@@ -1602,7 +1624,7 @@ test.describe("Inbox archive", () => {
     expect(scout.experience).toBe(80);
     expect(scout.missionsCompleted).toBe(1);
 
-    await navigateTo(page, "الكشافون");
+    await navigateTo(page, "ابعت كشاف");
     await expect(page.locator(".scout-staff-card").filter({ hasText: "عمر شريف" })).toContainText("1 بعثة مكتملة");
     await expect(page.locator(".scout-report-row")).toContainText("عمر شريف");
     await hasNoHorizontalOverflow(page);
@@ -1617,7 +1639,7 @@ test.describe("Scouting discovery channels and observation history", () => {
 
   test("filters by a discovery channel and persists repeat observations across reloads", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "الكشافون");
+    await navigateTo(page, "ابعت كشاف");
 
     const launchMission = async () => {
       await page.getByRole("button", { name: /إطلاق بعثة كشف/ }).click();
@@ -1630,9 +1652,9 @@ test.describe("Scouting discovery channels and observation history", () => {
     };
 
     const advanceSevenDays = async () => {
-      await navigateTo(page, "اليوم");
+      await navigateTo(page, "النهاردة");
       await page.locator(".week-advance-button").click();
-      await navigateTo(page, "الكشافون");
+      await navigateTo(page, "ابعت كشاف");
     };
 
     await launchMission();
@@ -1655,7 +1677,7 @@ test.describe("Scouting discovery channels and observation history", () => {
     await historyDialog.getByRole("button", { name: "إغلاق السجل" }).click();
     await page.getByRole("button", { name: "إغلاق التقرير" }).click();
     await page.reload();
-    await navigateTo(page, "الكشافون");
+    await navigateTo(page, "ابعت كشاف");
     await page.getByRole("button", { name: "عرض التقرير" }).first().click();
     await page.getByRole("button", { name: "سجل الرصد (2)" }).click();
     await expect(page.getByRole("dialog", { name: "سجل رصد اللاعب" }).locator(".scout-history-observation")).toHaveCount(2);
@@ -1666,7 +1688,7 @@ test.describe("Scouting discovery channels and observation history", () => {
 
 test.describe("Scouting recruitment contracts", () => {
   test("signs and persists an annual scout contract, then assigns the contracted scout", async ({ page }) => {
-    await page.goto("/"); await navigateTo(page, "الكشافون");
+    await page.goto("/"); await navigateTo(page, "ابعت كشاف");
     await expect(page.locator(".scout-staff-card:not(.scout-recruit-card)")).toHaveCount(4); await expect(page.locator(".scout-recruit-card")).toHaveCount(2);
     const recruitCard = page.locator(".scout-recruit-card").filter({ hasText: "رافاييل أورتيغا" });
     await expect(recruitCard).toContainText("18,000"); await recruitCard.getByRole("button", { name: "توقيع عقد سنوي" }).click();
@@ -1675,7 +1697,7 @@ test.describe("Scouting recruitment contracts", () => {
     const contract = signed.world.scouting.scouts.find((scout) => scout.id === "scout-iberian-network");
     expect(signed.agency.balance).toBe(82000); expect(contract.contractStartedOn).toBe("2026-07-01");
     expect(contract.contractExpiresOn).toBe("2027-07-01"); expect(contract.contractCost).toBe(18000);
-    await page.reload(); await navigateTo(page, "الكشافون"); await expect(page.locator(".scout-staff-card:not(.scout-recruit-card)")).toHaveCount(5);
+    await page.reload(); await navigateTo(page, "ابعت كشاف"); await expect(page.locator(".scout-staff-card:not(.scout-recruit-card)")).toHaveCount(5);
     await expect(page.locator(".scout-staff-card:not(.scout-recruit-card)").filter({ hasText: "رافاييل أورتيغا" })).toContainText("ينتهي في");
     await page.getByRole("button", { name: /إطلاق بعثة كشف/ }).click();
     await page.getByLabel("مستوى البعثة").selectOption("local"); await page.getByLabel("الدولة المستهدفة").selectOption("all");
@@ -1693,7 +1715,7 @@ test.describe("Scouting recruitment contracts on mobile", () => {
 
   test("keeps annual scout recruitment usable and persisted on a phone viewport", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "الكشافون");
+    await navigateTo(page, "ابعت كشاف");
 
     await expect(page.locator(".scout-staff-card:not(.scout-recruit-card)")).toHaveCount(4);
     await expect(page.locator(".scout-recruit-card")).toHaveCount(2);
@@ -1724,7 +1746,7 @@ test.describe("Advanced transfer clauses on mobile", () => {
 
   test("shows and toggles advanced loan clauses on a phone viewport", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "الوكالة");
+    await navigateTo(page, "وكالتي وعملائي");
     await page.locator(".representation-prospect-card").first().locator(".representation-offer-button").click();
     const modal = page.locator(".modal-overlay");
     await modal.getByLabel("نسبة العمولة").selectOption("15");
@@ -1733,7 +1755,7 @@ test.describe("Advanced transfer clauses on mobile", () => {
     await page.locator(".representation-evaluate-button").click();
     await page.locator(".representation-accept-button").click();
 
-    await navigateTo(page, "الانتقالات");
+    await navigateTo(page, "انقل عميلك");
     await page.getByLabel("نوع الصفقة").selectOption("loan");
     await expect(page.getByLabel("شراء إلزامي عند نهاية الإعارة")).toBeVisible();
     await expect(page.getByLabel("السماح بالاستدعاء المبكر")).toBeVisible();
@@ -1756,7 +1778,7 @@ test.describe("Advanced transfer clauses on mobile", () => {
 test.describe("Agency operations management", () => {
   test("hires staff, opens a branch and signs a sponsor deal", async ({ page }) => {
     await page.goto("/");
-    await navigateTo(page, "الوكالة");
+    await navigateTo(page, "وكالتي وعملائي");
     const panel = page.locator(".agency-management-panel");
     await expect(panel).toBeVisible();
     await expect(panel).toContainText("إدارة وتوسّع الوكالة");
@@ -1805,7 +1827,7 @@ test.describe("Agency operations management", () => {
 
 test("negotiates a signing bonus and displays it without charging the agency", async ({ page }) => {
   await page.goto("/");
-  await navigateTo(page, "الوكالة");
+  await navigateTo(page, "وكالتي وعملائي");
   await page.locator(".representation-prospect-card").first().locator(".representation-offer-button").click();
 
   const offerModal = page.locator(".modal-overlay");

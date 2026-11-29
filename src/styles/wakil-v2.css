@@ -1,0 +1,55 @@
+/* وَكِيل v2 — أنماط شاشات وكيل (المنفذ B).
+   الكلاسات الجديدة هنا فقط؛ كل الكلاسات القديمة (.wakil-* و.dashboard-*)
+   تبقى معرّفة في wakil-screens.css كما هي. كل الألوان تمر عبر متغيرات
+   وكيل (--fa-* و--wakil-*) فتقلب مع Dark Mode تلقائيًا. */
+
+/* بطاقة «اعمل إيه دلوقتي» — غلاف بطاقة buildJourneyCard في «النهاردة». */
+.v2-next-step {
+  margin-block: 12px;
+}
+
+/* سطر بيانات الهيدر الصغير في «النهاردة»: التاريخ · الرصيد · العملاء. */
+.v2-today-meta {
+  color: var(--fa-text-soft);
+  font-size: 0.95rem;
+  margin: 4px 0;
+}
+
+/* خطوة الإرشاد البديلة داخل «محتاج قرارك» للاعب الجديد بلا قرارات:
+   لا «يوم هادي» — خطوة واحدة واضحة بزر واحد. */
+.v2-guidance-step {
+  background: var(--fa-surface);
+  border: 1px solid var(--fa-border);
+  border-inline-start: 4px solid var(--fa-accent);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+}
+
+.v2-guidance-step p {
+  color: var(--fa-text-soft);
+  margin: 0;
+}
+
+.v2-guidance-action {
+  align-self: flex-start;
+  min-height: var(--wakil-touch-target, 48px);
+}
+
+/* سطر الإحصاءات الصغير — آخر قسم في «النهاردة». */
+.v2-today-stats {
+  color: var(--fa-text-soft);
+  font-size: 0.9rem;
+  margin: 4px 2px 0;
+  text-align: center;
+}
+
+/* وَكِيل v2 (فاتح): زر outline اللافندر الشاحب كان شبه مختفٍ على
+   الخلفيات الفاتحة — نص أخضر داكن وحدود واضحة في الفاتح فقط. */
+.wakil-ui:not(.wakil-dark) .button-outline {
+  color: var(--fa-accent-strong);
+  border-color: var(--fa-border-strong);
+  background: var(--fa-surface);
+}
