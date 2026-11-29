@@ -257,7 +257,7 @@ import { NAV_ITEMS } from "./ui/layout/navigation.js";
 import { createAppShell } from "./ui/layout/app-shell.js";
 import { buildJourneyCard } from "./ui/journey-card.js";
 import { node, actionButton } from "./ui/dom.js";
-import { formatMoney, formatEuroMoney, formatHomeNumber } from "./ui/format.js";
+import { formatMoney, formatEuroMoney, formatHomeNumber, CURRENCY_NOTE } from "./ui/format.js";
 import { attachDialogBehavior } from "./ui/dialog.js";
 import { isWakilEnabled } from "./ui/wakil.js";
 import {
@@ -387,7 +387,7 @@ function playerCard(player, onDetails, options = {}) {
 
   const stats = node("div", "player-card-stats");
   stats.append(
-    statMini("القيمة السوقية", player.value),
+    statMini("القيمة السوقية", formatEuroMoney(player.value)),
     statMini("العمر", player.age),
     statMini("التقييم", player.rating)
   );
@@ -619,7 +619,7 @@ function renderDashboard(context) {
   const agency = context.save.agency;
   const career = context.save.career;
   const clients = agency.clients.length;
-  const reputation = Math.max(0, Math.min(100, Number(agency.reputation) || 0));
+  const reputation = getAgencyReputationScore(agency.representation ?? {});
   const balance = formatMoney(agency.balance);
   const unreadMessages = context.save.world.inbox.filter((message) => !message.read).length;
 
@@ -2256,6 +2256,8 @@ function renderMarket(context) {
           terms.appearanceBonus ? "مكافأة " + terms.appearanceBonus.appearances + " مشاركة" : "",
           terms.goalBonus ? "مكافأة " + terms.goalBonus.goals + " هدف" : "",
           "قائمة " + (terms.registrationCompetition === "continental" ? "قارية" : terms.registrationCompetition === "domestic-cup" ? "كأس" : "دوري"),
+          "دور " + (terms.playingRole ?? "تناوب"),
+          terms.sellOnPct ? "بند بيع مستقبلي " + formatHomeNumber(terms.sellOnPct) + "%" : "",
           "الجولة " + offer.round + " من 4 · أُرسل " + formatHomeDate(offer.createdDate)
         ].filter(Boolean).join(" · ")),
         node("span", "transfer-deal-status", labels[offer.status] ?? offer.status)
@@ -2347,7 +2349,8 @@ function renderMarket(context) {
         node("span", "", (clubNames.get(move.fromClubId) ?? move.fromClubId) + " ← " + (clubNames.get(move.toClubId) ?? move.toClubId)),
         node("small", "", (move.type === "loan" ? "إعارة" : "انتقال نهائي") + " · " + formatHomeDate(move.effectiveDate) +
           (move.type === "loan" ? " · عودة " + formatHomeDate(move.returnDate) + (move.status === "returned" ? " · عاد" : " · نشطة") : "")),
-        node("small", "", move.type === "loan" ? "رسوم الإعارة " + formatEuroMoney(move.loanFeeEur) : "رسوم الانتقال " + formatEuroMoney(move.feeEur))
+        node("small", "", move.type === "loan" ? "رسوم الإعارة " + formatEuroMoney(move.loanFeeEur) : "رسوم الانتقال " + formatEuroMoney(move.feeEur)),
+        node("small", "", "دور " + (move.playingRole ?? "تناوب") + (move.sellOnPct ? " · بند بيع مستقبلي " + formatHomeNumber(move.sellOnPct) + "%" : ""))
       );
       if (move.type === "loan" && move.status === "active" && move.optionToBuyEur > 0 && move.mandatoryBuy !== true) {
         row.append(actionButton("تفعيل خيار الشراء · " + formatEuroMoney(move.optionToBuyEur), "button-primary", () => context.exerciseLoanOption(move.id)));
@@ -2774,8 +2777,7 @@ function renderAgencyManagementPanel(context) {
     metrics.append(card);
   });
   panel.append(metrics);
-  panel.append(node("p", "agency-management-note",
-    "الدفتر المالي يجمع حركات التشغيل والتمويل وعمولات التمثيل في سجل واحد. الجنيه واليورو يظلان منفصلين؛ عمولات اللاعبين تظهر كمستحقات غير محصلة ولا تدخل في رصيد الوكالة أو السيولة."));
+  panel.append(node("p", "agency-management-note", CURRENCY_NOTE));
 
   const staffSection = node("section", "agency-operations-section");
   staffSection.append(
@@ -3091,6 +3093,7 @@ function renderAgencyManagementPanel(context) {
 
   const ledgerPanel = node("section", "agency-operations-section");
   ledgerPanel.append(node("h3", "", "السجل المالي الموحد"));
+  ledgerPanel.append(node("p", "agency-management-note", CURRENCY_NOTE));
   const entries = financialSummary.ledger.slice(0, 12);
   if (entries.length === 0) {
     ledgerPanel.append(node("p", "representation-empty", "أي حركة رعاية أو تشغيل أو تمويل أو عمولة مستحقة هتظهر هنا."));
@@ -3506,7 +3509,8 @@ export function mountApp(root) {
   // المرحلة 3: ترحيل TransferRoom من المفتاح المنفصل إلى داخل الحفظ
   // (world.transferRoom) — لمرة واحدة عند التحميل، في الذاكرة فقط،
   // ويُحفظ مع أول writeSave تالٍ. حفظ v9 قديم بلا الحقل لا يتأثر.
-  migrateTransferRoomToSave(save);
+  // الترحيل نفسه تغيير غير محفوظ: يُعلَّم متسخًا فيُحفظ تلقائيًا.
+  const transferRoomMigration = migrateTransferRoomToSave(save);
   const loadedWatchlist = readWatchlist();
   const state = {
     view: "dashboard",
@@ -3514,6 +3518,10 @@ export function mountApp(root) {
     marketDraft: null,
     isSaved: loaded.status === "loaded" && !loaded.migrated,
     canWrite: loaded.status === "new" || loaded.status === "loaded",
+    // تغييرات في الذاكرة بلا حفظ بعد (قوائم TransferRoom، ترحيلها).
+    // الحفظ التلقائي وحفظ الإغلاق يعملان فقط حين يكون true — فلا
+    // يُكتب فوق حفظ بدّله مصدر خارجي بعد التحميل (تبويب آخر، اختبار).
+    isDirty: transferRoomMigration.migrated === true,
     watchlist: new Set(loadedWatchlist.ids),
     canPersistWatchlist: loadedWatchlist.status === "new" || loadedWatchlist.status === "loaded",
     toastMessage: "",
@@ -4138,8 +4146,7 @@ export function mountApp(root) {
       });
       incomePanel.append(incomeList);
     }
-    incomePanel.append(node("p", "representation-intro",
-      "العمولات المحققة مسجلة باليورو ولا تُضاف إلى رصيد الوكالة بالجنيه المصري تلقائيًا."));
+    incomePanel.append(node("p", "representation-intro", CURRENCY_NOTE));
     content.append(incomePanel);
 
     const renewalsPanel = node("section", "representation-dossier-section");
@@ -4719,6 +4726,7 @@ export function mountApp(root) {
     try {
       state.save = writeSave(state.save);
       state.isSaved = true;
+      state.isDirty = false;
       root.querySelectorAll(".save-chip, .save-button").forEach((button) => {
         button.textContent = "✓  محفوظ";
       });
@@ -4728,6 +4736,12 @@ export function mountApp(root) {
       toast("تعذر الحفظ: " + error.message);
       return false;
     }
+  }
+
+  // تُستدعى من أي مسار يعدّل الحفظ في الذاكرة دون حفظ فوري
+  // (قوائم TransferRoom) — فيُحفظ تلقائيًا وعند الإغلاق.
+  function markUnsaved() {
+    state.isDirty = true;
   }
 
   // «ابدأ وكالة جديدة»: المودال يطلب تأكيدًا صريحًا؛ عند التأكيد يُمسح
@@ -5217,6 +5231,11 @@ export function mountApp(root) {
     if (!state.canWrite) return false;
     try {
       state.save = writeSave(state.save);
+      state.isSaved = true;
+      state.isDirty = false;
+      root.querySelectorAll(".save-chip, .save-button").forEach((button) => {
+        button.textContent = "✓  محفوظ";
+      });
       return true;
     } catch {
       return false;
@@ -5534,6 +5553,7 @@ export function mountApp(root) {
       openSeasonCalendar,
       upcomingEvents: getUpcomingCareerEvents(state.save.world.currentDate, state.save.career.season, 365),
       saveCareer,
+      markUnsaved,
       openNewAgency,
       advanceDay,
       advanceWeek,
@@ -5735,11 +5755,41 @@ export function mountApp(root) {
     }
   }
 
+  // الحفظ التلقائي (دفعة الفجوات 2026-11-29): كل 30 ثانية يُكتب الحفظ
+  // الحالي بهدوء إن كان قابلًا للكتابة **وكانت فيه تغييرات غير محفوظة**
+  // (isDirty) — فيغلق نوافذ التقدّم غير المحفوظ (قوائم TransferRoom في
+  // الذاكرة، وزيارات الصفحات، وترحيل TransferRoom) دون انتظار زر الحفظ،
+  // ودون الكتابة فوق حفظ بدّله مصدر خارجي بعد التحميل.
+  // عند الإغلاق/المغادرة: محاولة حفظ أخيرة متزامنة (localStorage متزامن)
+  // فقط إن كانت فيه تغييرات غير محفوظة، وإن تعذّرت الكتابة يظهر تحذير
+  // المتصفح القياسي لأن تقدّمًا قد يضيع. ‏visibilitychange/pagehide
+  // نسخة احتياطية لموبايل لا يطلق beforeunload دائمًا (مثل Safari على iOS).
+  const AUTOSAVE_INTERVAL_MS = 30000;
+  const autosaveTimer = window.setInterval(() => { if (state.isDirty) quietSave(); }, AUTOSAVE_INTERVAL_MS);
+  const handleBeforeUnload = (event) => {
+    if (!state.canWrite || !state.isDirty) return;
+    if (!quietSave()) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  };
+  const handleVisibilityHidden = () => {
+    if (document.visibilityState === "hidden" && state.isDirty) quietSave();
+  };
+  const handlePageHide = () => { if (state.isDirty) quietSave(); };
+  window.addEventListener("beforeunload", handleBeforeUnload);
+  document.addEventListener("visibilitychange", handleVisibilityHidden);
+  window.addEventListener("pagehide", handlePageHide);
+
   render();
   return {
     navigate,
     render,
     destroy() {
+      window.clearInterval(autosaveTimer);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      document.removeEventListener("visibilitychange", handleVisibilityHidden);
+      window.removeEventListener("pagehide", handlePageHide);
       if (state.toastTimer) clearTimeout(state.toastTimer);
       state.toastTimer = null;
       root.replaceChildren();

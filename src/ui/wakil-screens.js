@@ -20,7 +20,7 @@ import {
   PLAYER_RELATIONS,
   PLAYER_RELATION_LABELS
 } from "./client-lists.js";
-import { formatMoney, formatEuroMoney } from "./format.js";
+import { formatMoney, formatEuroMoney, formatHomeNumber, CURRENCY_NOTE } from "./format.js";
 import { getTodaySummary, toggleWakilTheme, resolveWakilTheme } from "./wakil.js";
 import {
   getPlayerRepresentationProfile,
@@ -390,9 +390,10 @@ export function getMarketOffers(save = {}, players = []) {
 
 export const NEGOTIATION_ROLES = Object.freeze(["أساسي", "تناوب", "احتياطي"]);
 
-// حالة تفاوض جديدة من عرض انتقال موجود في المحرك. دور وقت اللعب تفضيل
-// تفاوضي يُسجَّل في سجل الجولات (المحرك لا يخزن دورًا)؛ أما المدة
-// والراتب وقيمة الانتقال فتُركَّب منها شروط الرد وتُرسل للمحرك كما هي.
+// حالة تفاوض جديدة من عرض انتقال موجود في المحرك. دور وقت اللعب وبند
+// البيع المستقبلي تفضيلان تفاوضيان يُرسلان للمحرك مع الرد ويُحفظان مع
+// العقد (normalizeTerms)؛ أما المدة والراتب وقيمة الانتقال فتُركَّب منها
+// شروط الرد وتُرسل للمحرك كما هي.
 export function createNegotiation(offer = {}, player = {}) {
   const terms = offer.status === "countered" && offer.counterOffer ? offer.counterOffer : offer.terms ?? {};
   const isLoan = offer.type === "loan";
@@ -1818,7 +1819,9 @@ export function renderWakilMarket(context) {
           ? "رسوم الإعارة " + formatEuroMoney(terms?.loanFeeEur) + " · راتب أسبوعي " + formatEuroMoney(terms?.weeklyWageEur)
           : "قيمة الانتقال " + formatEuroMoney(terms?.feeEur) + " · راتب أسبوعي " + formatEuroMoney(terms?.weeklyWageEur)),
         node("small", "", "الجولة " + offer.round + " من 4 · أُرسل " + formatHomeDate(offer.createdDate) +
-          (offer.expiresDate ? " · ينتهي " + formatHomeDate(offer.expiresDate) : ""))
+          (offer.expiresDate ? " · ينتهي " + formatHomeDate(offer.expiresDate) : "") +
+          " · دور " + (terms?.playingRole ?? "تناوب") +
+          (terms?.sellOnPct ? " · بند بيع مستقبلي " + formatHomeNumber(terms.sellOnPct) + "%" : ""))
       );
       card.append(copy);
       const actions = node("div", "wakil-offer-actions");
@@ -1892,6 +1895,7 @@ export function renderWakilMarket(context) {
         const listing = createTransferRoomListing(save, playerSelect.value, chosen);
         const next = [...readTransferRoomListings(save), listing];
         writeTransferRoomListings(next, save);
+        context.markUnsaved?.();
         context.toast("تم عرض العميل على " + chosen.length + " أندية — الردود هتوصل في البريد.");
         renderRoomList();
       })
@@ -1919,6 +1923,7 @@ export function renderWakilMarket(context) {
             const updated = readTransferRoomListings(save).map((entry) =>
               entry.id === listing.id ? { ...entry, status: "answered", responses } : entry);
             writeTransferRoomListings(updated, save);
+            context.markUnsaved?.();
             renderRoomList();
           }));
         } else {
@@ -2386,6 +2391,7 @@ export function renderWakilAgencyTabs(context) {
     financeGrid.append(card);
   });
   financePanel.append(financeGrid);
+  financePanel.append(node("p", "wakil-note", CURRENCY_NOTE));
   if (weeksToBankruptcy !== null && weeksToBankruptcy <= 4) {
     financePanel.append(node("p", "wakil-alert", "⚠ لو فضلت بالمعدل ده، هتفلس خلال " + weeksToBankruptcy + " أسابيع — الإفلاس نهاية محتملة، مش مفاجأة. قلل المصروف أو زود الدخل دلوقتي."));
   }

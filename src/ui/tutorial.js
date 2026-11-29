@@ -26,7 +26,7 @@ export function mountTutorial(doc = document, storage = globalThis.localStorage)
   const h = doc.createElement("h2");
   h.textContent = "أنت وكيل لاعبين";
   const p = doc.createElement("p");
-  p.textContent = "هدفك: وقّع أول عميل. ابعت كشاف، استنى التقرير، وقدّم عرض تمثيل — وهنمشي معاك خطوة بخطوة من شاشة «النهاردة».";
+  p.textContent = "هدفك: وقّع أول عميل. ابعت كشاف، استنى التقرير، وقدّم عرض تمثيل — وهنمشي معاك خطوة بخطوة من شاشة «النهاردة». أنت لا تختار التشكيلة — أنت وكيل، دورك التفاوض والتمثيل.";
   const start = doc.createElement("button");
   start.type = "button";
   start.className = "backup-btn tutorial-start";

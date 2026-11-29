@@ -39,7 +39,7 @@ export function createInitialSave(now = new Date().toISOString()) {
       id: "agency-player",
       name: "وكالتك الجديدة",
       balance: 100000,
-      reputation: 1,
+      reputation: 50,
       clients: [],
       representation: createInitialRepresentationState(),
       talentPipeline: createInitialTalentPipelineState(),
@@ -508,6 +508,29 @@ export function migrateSave(value) {
   };
 }
 
+// توحيد السمعة (دفعة الفجوات 2026-11-29): المصدر الوحيد للحقيقة هو
+// representation.reputationScore (القانونية 50). الحقل القديم
+// agency.reputation كان يتيمًا بقيمة 1 لا يحدّثه أي محرك، فتُنسخ إليه
+// قيمة السمعة الحية عند كل قراءة — idempotent، وبلا رفع إصدار الحفظ.
+// لا تُعكَس العملية أبدًا: لا يُكتب agency.reputation فوق السمعة الحية.
+export function normalizeAgencyReputation(save) {
+  const agency = save?.agency;
+  if (!agency || typeof agency !== "object") return save;
+  const score = agency.representation?.reputationScore;
+  if (Number.isInteger(score) && score >= 0 && score <= 100) {
+    agency.reputation = score;
+    return save;
+  }
+  // حفظ قديم بلا سمعة تمثيل: ابدأ من القانونية 50 في الحقلين معًا.
+  if (agency.representation && typeof agency.representation === "object") {
+    agency.representation.reputationScore = 50;
+  } else {
+    agency.representation = createInitialRepresentationState();
+  }
+  agency.reputation = 50;
+  return save;
+}
+
 /**
  * Reads a save without silently replacing corrupt or newer save data.
  * status: "new" | "loaded" | "corrupt" | "unsupported" | "unavailable"
@@ -541,6 +564,7 @@ export function readSave(storage) {
       return { status: "corrupt", save: null, error: null };
     }
 
+    normalizeAgencyReputation(parsed);
     return { status: "loaded", save: parsed, migrated, error: null };
   } catch (error) {
     return { status: "unavailable", save: null, error };

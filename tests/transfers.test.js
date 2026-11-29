@@ -1047,3 +1047,57 @@ test("does not double-count a loan converted into a permanent seasonal registrat
   assert.equal(result.eligible, true);
   assert.equal(result.midSeasonRegistrations, 10);
 });
+
+// دفعة الفجوات 2026-11-29: بنود التفاوض المتفق عليها تُحفظ مع العقد —
+// كانت الواجهة تجمع sellOnPct وplayingRole ثم يسقطهما normalizeTerms.
+test("keeps the agreed sell-on clause and playing role on the initial offer", () => {
+  const result = send(makeSave(), "permanent",
+    { ...permanentTerms, sellOnPct: 10, playingRole: "أساسي" });
+  assert.equal(result.changed, true);
+  assert.equal(result.offer.terms.sellOnPct, 10);
+  assert.equal(result.offer.terms.playingRole, "أساسي");
+  assert.equal(isValidTransferState(result.save.world.transfers, "2026-07-01",
+    result.save.agency.clients, result.save.agency.representation), true);
+});
+
+test("defaults missing negotiation clauses and rejects out-of-range ones", () => {
+  const sent = send(makeSave(), "permanent", { ...permanentTerms, sellOnPct: 10, playingRole: "أساسي" });
+  const clubCounter = evaluateTransferOffer(sent.save, sent.offer.id, "2026-07-01", database);
+  assert.equal(clubCounter.offer.status, "countered");
+  // بلا بندين: الافتراضيان 0 وتناوب.
+  const agencyCounter = submitTransferCounterOffer(clubCounter.save, sent.offer.id,
+    { ...permanentTerms, feeEur: 1_200_000 }, "2026-07-01");
+  assert.equal(agencyCounter.changed, true);
+  assert.equal(agencyCounter.offer.terms.sellOnPct, 0);
+  assert.equal(agencyCounter.offer.terms.playingRole, "تناوب");
+  // خارج النطاق: يُرفض الرد كله قبل التطبيع، مثل feeEur سالب.
+  const outOfRange = submitTransferCounterOffer(clubCounter.save, sent.offer.id,
+    { ...permanentTerms, feeEur: 1_200_000, sellOnPct: 40 }, "2026-07-01");
+  assert.equal(outOfRange.changed, false);
+  const badRole = submitTransferCounterOffer(clubCounter.save, sent.offer.id,
+    { ...permanentTerms, feeEur: 1_200_000, playingRole: "حارس مرمى" }, "2026-07-01");
+  assert.equal(badRole.changed, false);
+});
+
+test("rejects offers with an invalid sell-on percentage or playing role", () => {
+  assert.equal(send(makeSave(), "permanent", { ...permanentTerms, sellOnPct: 30 }).changed, false);
+  assert.equal(send(makeSave(), "permanent", { ...permanentTerms, sellOnPct: -5 }).changed, false);
+  assert.equal(send(makeSave(), "permanent", { ...permanentTerms, playingRole: "حارس مرمى" }).changed, false);
+});
+
+test("stores the agreed sell-on clause and playing role on the completed move", () => {
+  const sent = send(makeSave(), "permanent",
+    { ...permanentTerms, sellOnPct: 10, playingRole: "أساسي" });
+  const countered = evaluateTransferOffer(sent.save, sent.offer.id, "2026-07-01", database);
+  assert.equal(countered.offer.status, "countered");
+  const agreed = acceptTransferCounterOffer(countered.save, sent.offer.id, "2026-07-02");
+  assert.equal(agreed.status, "agreed");
+  assert.equal(agreed.offer.agreedTerms.sellOnPct, 10);
+  assert.equal(agreed.offer.agreedTerms.playingRole, "أساسي");
+  const completed = completeTransfer(agreed.save, sent.offer.id, "2026-07-02", database);
+  assert.equal(completed.status, "completed", completed.error ?? "Transfer completion failed without an error message.");
+  assert.equal(completed.move.sellOnPct, 10);
+  assert.equal(completed.move.playingRole, "أساسي");
+  assert.equal(isValidTransferState(completed.save.world.transfers, "2026-07-02",
+    completed.save.agency.clients, completed.save.agency.representation), true);
+});

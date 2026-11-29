@@ -5,6 +5,7 @@ import {
   SAVE_VERSION,
   createInitialSave,
   isValidSave,
+  normalizeAgencyReputation,
   readSave,
   writeSave,
   WATCHLIST_KEY,
@@ -628,4 +629,53 @@ test("migrates legacy v8 saves to schema v9 without replaying historical player 
   assert.equal(result.save.world.playerIncome.wagePaidThroughDate, "2026-07-06");
   assert.equal(isValidSave(result.save), true);
   assert.equal(storage.getItem(STORAGE_KEY), raw, "migration must not rewrite the save on read");
+});
+
+// دفعة الفجوات 2026-11-29: توحيد السمعة — المصدر الوحيد للحقيقة هو
+// representation.reputationScore (القانونية 50)؛ agency.reputation
+// نسخة للقراءة فقط تُنسخ إليها القيمة الحية، لا العكس.
+test("new saves start both reputation fields at the canonical 50", () => {
+  const save = createInitialSave();
+  assert.equal(save.agency.reputation, 50);
+  assert.equal(save.agency.representation.reputationScore, 50);
+  assert.equal(isValidSave(save), true);
+});
+
+test("normalizeAgencyReputation copies the live score into agency.reputation", () => {
+  const save = createInitialSave();
+  save.agency.representation.reputationScore = 73;
+  save.agency.reputation = 1;
+  normalizeAgencyReputation(save);
+  assert.equal(save.agency.representation.reputationScore, 73);
+  assert.equal(save.agency.reputation, 73);
+});
+
+test("normalizeAgencyReputation never overwrites the live score with the stale field", () => {
+  const save = createInitialSave();
+  save.agency.reputation = 1;
+  save.agency.representation.reputationScore = 80;
+  normalizeAgencyReputation(save);
+  assert.equal(save.agency.representation.reputationScore, 80);
+  assert.equal(save.agency.reputation, 80);
+});
+
+test("normalizeAgencyReputation starts missing scores at the canonical 50", () => {
+  const save = createInitialSave();
+  delete save.agency.representation.reputationScore;
+  save.agency.reputation = 1;
+  normalizeAgencyReputation(save);
+  assert.equal(save.agency.representation.reputationScore, 50);
+  assert.equal(save.agency.reputation, 50);
+});
+
+test("readSave normalizes a stored save whose reputation fields disagree", () => {
+  const stored = createInitialSave();
+  stored.agency.reputation = 1;
+  stored.agency.representation.reputationScore = 50;
+  const storage = memoryStorage({ [STORAGE_KEY]: JSON.stringify(stored) });
+  const result = readSave(storage);
+  assert.equal(result.status, "loaded");
+  assert.equal(result.save.agency.reputation, 50);
+  assert.equal(result.save.agency.representation.reputationScore, 50);
+  assert.equal(isValidSave(result.save), true);
 });
