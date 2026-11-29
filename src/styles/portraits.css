@@ -17,9 +17,49 @@
 /* بطاقة «مهامك» الصغيرة في «النهاردة» — تحل محل قسم عمليات المسيرة
    القديم الكامل: 3 مهام كحد أقصى، وزر إنجاز لكل مهمة، ورابط سجل الأحداث.
    صفوف المهام وأزرارها معرّفة في base.css (.career-task-row وغيرها). */
-.today-tasks-card {
+/* تلميع v2: البطاقة كانت داكنة (خلفية .surface-card الثابتة
+   rgba(17,24,44,.86) + نصوص بألوان داكنة) وسط صفحة فاتحة.
+   تُعاد صياغتها هنا بتوكنز --fa-* فتبقى متناسقة ومقروءة في الفاتح
+   والداكن معًا؛ المحدد .surface-card.today-tasks-card أعلى تخصيصًا
+   من .surface-card في base.css فيغلبه مهما كان ترتيب الاستيراد. */
+.surface-card.today-tasks-card {
   display: grid;
   gap: 10px;
+  background: var(--fa-surface);
+  border-color: var(--fa-border);
+}
+.today-tasks-card .career-operations-heading h2 { color: var(--fa-text); }
+.today-tasks-card .career-count {
+  color: var(--fa-accent-strong);
+  border-color: var(--fa-border-strong);
+  background: var(--fa-surface-hover);
+}
+.today-tasks-card .career-task-row {
+  background: var(--fa-bg-soft);
+  border-color: var(--fa-border);
+}
+.today-tasks-card .career-activity-copy strong { color: var(--fa-text); }
+.today-tasks-card .career-activity-copy span { color: var(--fa-text-soft); }
+.today-tasks-card .career-activity-copy small { color: var(--fa-muted); }
+.today-tasks-card .career-task-row.is-overdue {
+  border-color: rgba(185, 28, 28, 0.35);
+  background: rgba(185, 28, 28, 0.07);
+}
+.today-tasks-card .career-task-row.is-overdue .career-activity-copy small { color: var(--fa-danger); }
+.today-tasks-card .task-complete-button {
+  color: var(--fa-accent-strong);
+  border-color: var(--fa-border-strong);
+  background: var(--fa-surface-hover);
+}
+.today-tasks-card .career-history-button {
+  color: #5b21b6;
+  border-color: rgba(91, 33, 182, 0.35);
+  background: rgba(91, 33, 182, 0.07);
+}
+.wakil-ui.wakil-dark .today-tasks-card .career-history-button {
+  color: #c9bbff;
+  border-color: rgba(142, 125, 220, 0.28);
+  background: rgba(119, 91, 190, 0.1);
 }
 
 .today-tasks-card .career-task-list {

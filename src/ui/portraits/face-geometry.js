@@ -3,7 +3,7 @@
 // حتى لا ينحرف أي ستايل عنها:
 // - قمة الرأس y≈30، خط الشعر y≈62، الذقن y≈182
 // - الثلث متساوية ~40px: حاجب y≈100، قاعدة أنف y≈140
-// - العينان y≈112، مركزان x≈99/141، عرض العين 20-22، الفجوة = عرض عين
+// - العينان y≈112، مركزان x≈99/141، عرض العين 17، الفجوة ≈ عرض عين
 // - الأنف طول ~40 وعرض قاعدة 14-18؛ الفم y≈160 عرض 28-36
 // - الأذن ملتصقة بحد الوجه (أعلاها مستوى الحاجب y≈100)
 // - الرقبة عرض 40-44 وارتفاع ~28 مع ظل تحت الفك
@@ -21,7 +21,7 @@ export const FACE_GEOMETRY = Object.freeze({
   eyeY: 112,
   eyeLeftX: 99,
   eyeRightX: 141,
-  eyeWidth: 21,
+  eyeWidth: 17,
   noseLength: 40,
   noseBaseWidth: 16,
   mouthY: 160,
@@ -55,7 +55,7 @@ export const FACE_HALF_WIDTH_AT_EYE = Object.freeze({
 });
 
 export const EYEBROW_WIDTHS = Object.freeze({ thin: 2.5, medium: 4, thick: 6 });
-export const EYE_SHAPE_RY = Object.freeze({ normal: 5.1, narrow: 3.4, wide: 6.6 });
+export const EYE_SHAPE_RY = Object.freeze({ normal: 4.3, narrow: 2.9, wide: 5.5 });
 export const NOSE_BASE_HALF_WIDTHS = Object.freeze({ small: 7, medium: 8.5, wide: 10 });
 export const MOUTH_HALF_WIDTHS = Object.freeze({
   "slight-smile": 14,

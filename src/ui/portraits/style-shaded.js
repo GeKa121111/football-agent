@@ -32,35 +32,36 @@ function addEye(athlete, x, profile) {
   const ry = (EYE_SHAPE_RY[profile.eyeShape] ?? EYE_SHAPE_RY.normal) * (soft ? 1.1 : 1);
   const shadow = skinShadow(profile.skin);
   // ظل محجر خفيف فوق العين.
+  // تلميع v2: العين أضيق (rx ‏8.5 بدل 10) بعد ملاحظة أن العيون واسعة قليلًا.
   svgEl("ellipse", athlete, {
-    cx: x, cy: G.eyeY - 6, rx: 12, ry: 7,
+    cx: x, cy: G.eyeY - 6, rx: 10.5, ry: 6,
     fill: shadow, opacity: 0.28
   });
   // جفن علوي سميك يحدد العين.
   svgEl("path", athlete, {
-    d: `M ${x - 12} ${G.eyeY - 4} Q ${x} ${G.eyeY - 12} ${x + 12} ${G.eyeY - 4}`,
+    d: `M ${x - 10.5} ${G.eyeY - 4} Q ${x} ${G.eyeY - 11} ${x + 10.5} ${G.eyeY - 4}`,
     fill: "none",
     stroke: skinDeepShadow(profile.skin),
     "stroke-width": 3,
     "stroke-linecap": "round"
   });
   svgEl("ellipse", athlete, {
-    cx: x, cy: G.eyeY + 1, rx: 10, ry,
+    cx: x, cy: G.eyeY + 1, rx: 8.5, ry,
     fill: "#fbf3e6"
   });
   // قزحية بحلقة داكنة.
   svgEl("circle", athlete, {
-    cx: x + 0.7, cy: G.eyeY + 1, r: 4.6,
+    cx: x + 0.7, cy: G.eyeY + 1, r: 4,
     fill: profile.eyeColor,
     stroke: skinDeepShadow(profile.eyeColor),
     "stroke-width": 1.6
   });
   svgEl("circle", athlete, {
-    cx: x + 1.5, cy: G.eyeY, r: 2.1,
+    cx: x + 1.5, cy: G.eyeY, r: 1.9,
     fill: "#17151a"
   });
   svgEl("circle", athlete, {
-    cx: x - 1, cy: G.eyeY - 1.5, r: 1.3,
+    cx: x - 1, cy: G.eyeY - 1.5, r: 1.2,
     fill: "#ffffff", opacity: 0.95
   });
   svgEl("circle", athlete, {
@@ -68,7 +69,7 @@ function addEye(athlete, x, profile) {
     fill: "#ffffff", opacity: 0.5
   });
   svgEl("path", athlete, {
-    d: `M ${x - 8} ${G.eyeY + 5} Q ${x} ${G.eyeY + 8} ${x + 8} ${G.eyeY + 5}`,
+    d: `M ${x - 7} ${G.eyeY + 5} Q ${x} ${G.eyeY + 7} ${x + 7} ${G.eyeY + 5}`,
     fill: "none",
     stroke: shadow,
     "stroke-width": 1.4,
